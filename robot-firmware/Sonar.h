@@ -25,6 +25,9 @@ class Sonar {
   // Median of the latest n readings. Needs count() >= n.
   int16_t median(uint8_t n) const;
 
+  // Smallest of the latest n readings. Needs count() >= n.
+  int16_t closest(uint8_t n) const;
+
   // True if the sensor has stopped working: Echo never goes HIGH (loose or
   // missing wire) or is stuck HIGH. Not the same as "nothing in range".
   bool isSilent() const { return misses_ >= SONAR_MAX_MISSES; }

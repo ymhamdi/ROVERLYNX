@@ -32,6 +32,7 @@ const __FlashStringHelper* describe(uint8_t progress) {
     case FloorProgress::TURN_LEFT:  return F("- got to: turn left");
     case FloorProgress::TURN_RIGHT: return F("- got to: turn right");
     case FloorProgress::FINISHED:   return F("- finished");
+    case FloorProgress::DRIVING:    return F("- drove by itself");
   }
   return nullptr;  // never used
 }
@@ -40,7 +41,7 @@ const __FlashStringHelper* describe(uint8_t progress) {
 
 void floorLogRecord(FloorProgress progress) {
   uint8_t entry = newestEntry();
-  if (progress == FloorProgress::STARTED) {
+  if (progress == FloorProgress::STARTED || progress == FloorProgress::DRIVING) {
     entry = (entry + 1) % ENTRY_COUNT;
     EEPROM.update(NEWEST_ADDRESS, entry);
     lowestMv = UINT16_MAX;
@@ -49,7 +50,11 @@ void floorLogRecord(FloorProgress progress) {
     sampleFromMs = millis() + SETTLE_MS;
   }
   EEPROM.update(addressOf(entry), static_cast<uint8_t>(progress));
-  EEPROM.update(addressOf(entry) + 1,
+  floorLogUpdate();
+}
+
+void floorLogUpdate() {
+  EEPROM.update(addressOf(newestEntry()) + 1,
                 lowestMv == UINT16_MAX ? NOT_MEASURED
                                        : static_cast<uint8_t>(min(lowestMv / MV_PER_UNIT, 254)));
 }

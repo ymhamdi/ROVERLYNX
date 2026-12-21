@@ -2,53 +2,58 @@
 
 Firmware for a two-wheel robot that drives by itself and avoids obstacles. It runs on an Arduino Uno with an L298N motor driver, an SG90 servo and an HC-SR04 ultrasonic sensor.
 
-The robot drives forward, slows down when something is closer than 50 cm and stops at 25 cm. It then backs up, looks to both sides and turns to the side with more room. If both sides are blocked, it turns around. After power-up it never moves until it gets a start signal.
+While the robot drives, its head sweeps like a radar: 50° to each side, in five directions. The robot slows down when something ahead is closer than 75 cm and curves around it. Below 30 cm it turns on one standing wheel until the road ahead is free. It only drives backwards when it is stuck or almost touching something. After power-up it never moves until it gets a start signal.
 
 ## Status
 
 | Check | Result |
 |---|---|
-| Build | No warnings from the project code. 15,598 bytes flash (48%), 470 bytes RAM (22%) |
+| Build | No warnings from the project code. 18,502 bytes flash (57%), 519 bytes RAM (25%) |
 | Sonar, servo and both wheels, on the bench | Working |
-| Floor, on battery: straight drive and 90° turns | Working |
-| Floor, on battery: full autonomous run | **Not confirmed yet** |
-| Floor, on battery: U-turn of about 180° | **Not confirmed yet** |
+| Floor, on battery: straight drive and 90° turns | Working, checked with slower speeds than the current ones |
+| Floor, on battery: driving by itself | Working with the previous version (30° sweep) |
+| Current version: 50° sweep, no reverse, smoother steering | Checked in a simulated room only: 54 s without getting stuck, 13 light touches. **Not confirmed on the floor yet** |
+
+The sonar cannot see what is right beside the wheels, so the robot can still brush a corner with its side.
 
 ## Wiring
 
-Everything is wired straight to the Uno, without a shield.
+Everything goes through an Arduino Sensor Shield v5.0 that sits on the Uno.
 
 ### Signals
 
-| Part | Module pin | Uno pin |
-|---|---|---|
-| L298N, left motor | ENA | D5 |
-| | IN1 | D7 |
-| | IN2 | D8 |
-| L298N, right motor | ENB | D6 |
-| | IN3 | D4 |
-| | IN4 | D2 |
-| SG90 servo | Signal | D9 |
-| HC-SR04 | Trig | D11 |
-| | Echo | D12 |
+| Part | Module pin | Uno pin | Wire on this robot |
+|---|---|---|---|
+| L298N, left motor | ENA | D7 | white |
+| | IN1 | D6 | grey |
+| | IN2 | D5 | brown |
+| L298N, right motor | ENB | D3 | purple |
+| | IN3 | D4 | orange |
+| | IN4 | D2 | blue |
+| SG90 servo | Signal | D11 | the servo's own cable |
+| HC-SR04 | Trig | D13 | orange |
+| | Echo | D12 | |
 
 - Remove the jumpers on ENA and ENB, otherwise the speed control does nothing.
-- ENA and ENB must stay on D5 and D6. The servo library takes the timer that drives PWM on D9 and D10.
+- D7 has no PWM hardware, so `Motors.cpp` makes the PWM for ENA with Timer2. ENB must stay on D3, which belongs to the same timer.
+- The servo library uses Timer1, so PWM does not work on D9 and D10.
+- D13 is also the L light of the Uno, so the code must not use `LED_BUILTIN`.
 
 ### Power
 
 | From | To |
 |---|---|
-| Battery holder + (6 × 1.5 V = 9 V) | Switch, then L298N +12V |
-| Battery holder − | L298N GND |
-| L298N GND | Uno GND, servo GND, HC-SR04 GND |
-| L298N +5V | Servo VCC |
-| L298N +5V | Uno 5V, **only when running on battery** |
-| Uno 5V | HC-SR04 VCC |
+| Battery holder + (6 × AA = 9 V) | Switch, then the L298N +12V and the DC jack of the Uno |
+| Battery holder − | L298N GND and the DC jack of the Uno |
+| L298N +5V (yellow wire) | A V pin on the shield |
+| Shield V and G pins | Servo and HC-SR04 |
 
-> **Never have USB and the battery on together while the L298N +5V → Uno 5V wire is in.** That would connect two 5 V supplies to each other.
+- Leave the SEL jumper on the shield in place and the shield's + screw terminal empty.
+- Use **alkaline** AA batteries (LR6). Carbon batteries (R6P) are too weak for the motors: with them the 5 V line fell to 2.9 V during one drive.
+
+> **Never have USB and the battery on together while the yellow L298N +5V wire is in.** That would connect two 5 V supplies to each other.
 >
-> | Situation | USB | Battery | L298N +5V → Uno 5V wire |
+> | Situation | USB | Battery | Yellow wire |
 > |---|---|---|---|
 > | Upload, or test without motors | plugged in | OFF | in or out |
 > | Test the motors with USB | plugged in | ON | **out** |
@@ -80,9 +85,11 @@ arduino-cli upload -p COM5 --fqbn arduino:avr:uno robot-firmware
 
 **On the floor:**
 
-1. Switch the battery ON and keep clear of the sonar for 3 seconds. The robot stays still.
+1. Unplug USB, switch the battery ON and keep clear of the sonar for 3 seconds. The robot stays still.
 2. Hold a flat hand about 5 cm in front of the sonar for 1 to 2 seconds, then take it away. The robot starts driving.
 3. To stop it, lift it up and switch the battery OFF.
+
+If the head shakes "no" every 2 seconds, the sonar does not answer. The robot will not drive until it does.
 
 **Over USB:** send `g` to start and `x` to stop.
 
@@ -97,13 +104,13 @@ After an `x` the robot ignores the hand wave. Only `g`, a reset or a power cycle
 | `g` | Start driving |
 | `x` | Emergency stop. Works at any time, even in the middle of a line |
 | `tl` `tr` `tb` | Run the left, right or both motors forward for `testms` |
-| `rl` `rr` `ru` | One turn: left, right or U-turn |
+| `rl` `rr` `ru` | One turn on the spot: left, right or U-turn |
 | `s` | Sweep the servo: left, right, center |
 | `c` | Center the servo |
 | `d` | Print 10 sonar readings |
 | `f` | Run the whole floor test. **The robot drives** |
-| `l` | Show how far the last floor tests got, and the lowest 5 V reading |
-| `set <name> <value>` | Change a setting, for example `set cruise 150` |
+| `l` | Show the last drives and floor tests, with the lowest 5 V reading of each |
+| `set <name> <value>` | Change a setting, for example `set cruise 170` |
 | `p` | Print all settings |
 | `save` | Keep the settings after power-off |
 | `h` | Help |
@@ -111,7 +118,7 @@ After an `x` the robot ignores the hand wave. Only `g`, a reset or a power cycle
 The robot also prints its state five times per second:
 
 ```
-[CRUISE] front=123 L=160 R=160
+[CRUISE] front=123 L=190 R=190
 ```
 
 `front` is the distance ahead in cm (400 means nothing in range). `L` and `R` are the motor speeds, from -255 to 255.
@@ -128,24 +135,28 @@ These values are in use on the robot. They are also the defaults in [config.h](r
 
 | Name | Value | Meaning |
 |---|---|---|
-| `cruise` | 160 | Speed on a free road (PWM, 0 to 255) |
-| `slow` | 115 | Speed when something is closer than `slowcm` |
-| `back` | 130 | Speed when backing up |
-| `turn` | 150 | Speed when turning on the spot |
-| `slowcm` | 50 | Slow down below this distance |
-| `stopcm` | 25 | Stop below this distance |
-| `sidecm` | 30 | A side closer than this is blocked |
+| `cruise` | 190 | Speed on a free road (PWM, 0 to 255) |
+| `slow` | 145 | Speed at `stopcm`. Between `slowcm` and `stopcm` the speed changes gradually |
+| `back` | 180 | Speed when backing up |
+| `turn` | 210 | Speed of the outer wheel in a tight turn. Rises to 255 if the turn takes long |
+| `slowcm` | 75 | Start slowing down and curving away below this distance |
+| `stopcm` | 30 | Turn tightly below this distance |
+| `sidecm` | 35 | Steer away from a side closer than this. If both sides are, it is a dead end |
+| `edgecm` | 18 | Steer away as hard as possible from a side closer than this |
 | `backms` | 400 | How long to back up |
-| `turnms` | 450 | Turn of about 90°, checked on the floor |
-| `uturnms` | 900 | Turn of about 180°, **not checked on the floor yet** |
+| `turnms` | 450 | Length of `rl`, `rr` and the turns in the floor test. **Not checked at the current `turn` speed** |
+| `uturnms` | 900 | Length of `ru`, and the shortest turn out of a dead end. **Not checked on the floor** |
 | `testms` | 1000 | Length of `tl`, `tr`, `tb` and the straight part of the floor test |
-| `invl` `invr` | 0, 0 | Set to 1 if that wheel runs backwards |
-| `ltrim` `rtrim` | 0, 0 | Percent. -5 makes that side 5% slower |
-| `minpwm` | 90 | Lowest speed at which the motors still turn |
-| `rampms` | 500 | Time to speed up from 0 to 255 |
+| `invl` | 0 | Set to 1 if the left wheel runs backwards |
+| `invr` | 0 | Set to 1 if the right wheel runs backwards |
+| `ltrim` | 0 | Percent. -5 makes the left side 5% slower |
+| `rtrim` | 0 | Percent. -5 makes the right side 5% slower |
+| `minpwm` | 100 | Lowest speed at which the motors still turn |
+| `rampms` | 400 | Time to speed up from 0 to 255 |
 | `center` | -25 | Servo correction that makes the head look straight ahead |
-| `ldeg` `rdeg` | 30, -30 | How far the head turns when it looks to the sides |
-| `settle` | 300 | Wait after a servo move |
+| `ldeg` | 50 | How far the head turns to the left |
+| `rdeg` | -50 | How far the head turns to the right |
+| `settle` | 300 | Wait after a large servo move |
 | `wave` | 0 | What the hand wave starts: 0 = drive, 1 = straight, 2 = turn left, 3 = turn right, 4 = U-turn |
 | `auto` | 0 | 1 = run the floor test by itself after every power-up |
 
@@ -156,28 +167,29 @@ These values are in use on the robot. They are also the defaults in [config.h](r
 Do these in order, and only go on when a step works. For steps 1 to 3 the robot stands on a block with its wheels in the air.
 
 1. **Board and sonar.** USB in, battery OFF. The boot banner appears. Send `d` and move your hand in front of the sonar: the distance must follow it.
-2. **Servo.** The servo gets its power from the L298N, so: L298N +5V → Uno 5V wire **out**, USB in, battery ON. Send `s`, then `c`. The head must look left, right and then straight ahead. Correct it with `set center <value>`. Do not force the head by hand.
-3. **Motors.** Same setup as step 2. Send `tl` and `tr`. The correct wheel must turn forward. If it runs backwards, use `set invl 1` or `set invr 1`.
+2. **Servo.** Same setup. Send `s`, then `c`. The head must look left, right and then straight ahead, and turn freely all the way. Correct it with `set center <value>`. Do not force the head by hand.
+3. **Motors.** Send `set wave 1` and `save`. Unplug USB, switch the battery ON and give the start signal by hand. Both wheels must turn forward for 1 second. Battery OFF, plug USB in, and use `set invl 1` or `set invr 1` for a wheel that runs backwards. Then send `set wave 0` and `save`.
 4. **Floor test.** This works without a USB cable:
    1. Send `set auto 1`, `set testms 2000` and `save`.
-   2. Battery OFF, unplug USB and check that every light on the Uno goes dark. Put the L298N +5V → Uno 5V wire in.
-   3. Put the robot on the floor with 1.5 m free in front, and switch the battery ON. The L light on the Uno blinks and the head looks around. About 10 seconds after power-up **the robot drives**.
+   2. Battery OFF, unplug USB and check that every light on the Uno goes dark.
+   3. Put the robot on the floor with 1.5 m free in front, and switch the battery ON. The head looks around. About 10 seconds after power-up **the robot drives**.
    4. It drives straight for 2 seconds, then turns left once and right once. Correct a curve with `ltrim` or `rtrim`, and the size of the turns with `turnms`.
    5. Battery OFF, plug USB in and send `x` at once, because the test starts again. Then send `l` to see how far it got.
    6. When you are happy, send `set auto 0`, `set testms 1000` and `save`.
-5. **Full run.** Start the robot with the hand wave and let it meet a wall, a box and a dead end.
+5. **Full run.** Start the robot with the hand wave and let it meet a wall, a box and a dead end. Afterwards, `l` shows how low the 5 V line fell.
 
 ## Troubleshooting
 
 | What you see | Likely cause |
 |---|---|
-| The boot banner appears while the motors run | The Uno lost power for a moment. This is a power problem, not a code problem: use fresh batteries and check the GND and 5 V wires |
+| The boot banner appears while the motors run | The Uno lost power for a moment. This is a power problem, not a code problem: use fresh alkaline batteries and check the GND and 5 V wires |
 | Nothing happens on the floor | The Uno did not restart, for example because the battery was switched on before USB was unplugged. Switch everything off until the lights are dark, then switch the battery ON |
-| The wheels do not turn, but the head moves | Battery OFF or weak, ENA/ENB jumpers or wires. On this robot the D5 and D6 wires once touched each other at the L298N |
+| The wheels do not turn, but the head moves | Battery OFF or weak, ENA/ENB jumpers still on, or a loose ENA or ENB wire |
 | Only one wheel turns | Refit that side's wires at the L298N (ENA/IN1/IN2 or ENB/IN3/IN4) |
-| `STOPPED: sonar does not answer` | Check the Trig, Echo, 5 V and GND wires of the HC-SR04. The robot refuses to drive without it |
+| The head shakes "no", or `sonar does not answer` | Check the Trig, Echo, V and G wires of the HC-SR04. On this robot it was a loose wire |
+| `Stuck: backing up` again and again | The wheels slip or the batteries are weak, or something is blocking the robot below or beside the sonar |
 
-The 5 V line drops to about 4.0 V during the floor test, measured by the Uno itself (accurate to about 10%). The Uno keeps running, but there is not much margin, so change the batteries early.
+The Uno measures its own 5 V line, accurate to about 10%.
 
 ## Code
 
@@ -185,13 +197,13 @@ The 5 V line drops to about 4.0 V during the floor test, measured by the Uno its
 |---|---|
 | `robot-firmware.ino` | `setup()` and `loop()` |
 | `config.h` | All pins and defaults |
-| `Robot` | The state machine: `WAIT_START`, `CRUISE`, `BACKUP`, `SCAN_LEFT`, `SCAN_RIGHT`, `TURN`, `U_TURN`, `STOPPED`, `TEST` |
-| `Motors` | Speed ramp, trim, direction and braking |
+| `Robot` | The state machine: `WAIT_START`, `CRUISE`, `BACKUP`, `SCAN_LEFT`, `SCAN_RIGHT`, `TURN`, `U_TURN`, `STOPPED`, `TEST`. Also the radar sweep and the steering |
+| `Motors` | PWM, speed ramp, trim, direction and braking |
 | `Sonar` | Distance readings and the median filter |
 | `Scanner` | The servo that turns the head |
 | `Console` | Serial commands and telemetry |
 | `Settings` | Settings that can be changed and saved |
-| `FloorLog` | Remembers the last 16 floor tests in EEPROM |
+| `FloorLog` | Remembers the last 16 drives and floor tests in EEPROM |
 
 The code never uses `delay()`. The longest pause is one sonar ping with nothing in range, about 30 ms.
 

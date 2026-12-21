@@ -3,11 +3,58 @@
 #include "Settings.h"
 #include "config.h"
 
+// ENA is on D7, which has no PWM hardware. Timer2 already makes the PWM for ENB
+// on D3, so its interrupts switch D7 in step with it: both motors get the same
+// kind of PWM and behave alike. Timer2 counts up to 255 and back down again, and
+// the pin is HIGH while the counter is below OCR2A.
+namespace {
+
+volatile uint8_t* leftEnablePort;
+uint8_t leftEnableMask;
+volatile bool isCountingUp = false;
+
+// Set an enable pin to a duty of 0 (off) to 255 (always on).
+void writeEnable(uint8_t pin, uint8_t duty) {
+  if (pin != PIN_LEFT_PWM) {
+    analogWrite(pin, duty);
+    return;
+  }
+  if (duty == 0 || duty == 255) {
+    TIMSK2 = 0;
+    digitalWrite(pin, duty == 0 ? LOW : HIGH);
+    return;
+  }
+  OCR2A = duty;
+  if (TIMSK2 == 0) {
+    TIFR2 = _BV(OCF2A) | _BV(TOV2);  // forget old events
+    TIMSK2 = _BV(OCIE2A) | _BV(TOIE2);
+  }
+}
+
+}  // namespace
+
+ISR(TIMER2_OVF_vect) { isCountingUp = true; }  // the counter is at 0
+
+ISR(TIMER2_COMPA_vect) {
+  if (isCountingUp) {
+    *leftEnablePort &= ~leftEnableMask;
+  } else {
+    *leftEnablePort |= leftEnableMask;
+  }
+  isCountingUp = false;
+}
+
 void Motors::begin() {
   left_ = {PIN_LEFT_PWM, PIN_LEFT_IN1, PIN_LEFT_IN2, 0, 0, 0};
   right_ = {PIN_RIGHT_PWM, PIN_RIGHT_IN3, PIN_RIGHT_IN4, 0, 0, 0};
   beginSide(left_);
   beginSide(right_);
+
+  leftEnablePort = portOutputRegister(digitalPinToPort(PIN_LEFT_PWM));
+  leftEnableMask = digitalPinToBitMask(PIN_LEFT_PWM);
+  // Run Timer2 at 980 Hz instead of 490 Hz (prescaler 32), the frequency the
+  // speeds in config.h were calibrated with.
+  TCCR2B = (TCCR2B & 0xF8) | _BV(CS21) | _BV(CS20);
 }
 
 void Motors::setSpeeds(int16_t left, int16_t right) {
@@ -58,7 +105,7 @@ void Motors::brake(Side& side) {
   side.output = 0;
   digitalWrite(side.forwardPin, LOW);
   digitalWrite(side.reversePin, LOW);
-  digitalWrite(side.pwmPin, HIGH);
+  writeEnable(side.pwmPin, 255);
 }
 
 void Motors::rampSide(Side& side, int16_t maxStep) {
@@ -82,10 +129,10 @@ void Motors::apply(Side& side, int16_t trimPercent, bool inverted) {
   const bool directionChanged = (output > 0) != (side.output > 0) || side.output == 0;
   if (directionChanged) {
     const bool forward = (output > 0) != inverted;
-    digitalWrite(side.pwmPin, LOW);  // never switch direction under power
+    writeEnable(side.pwmPin, 0);  // never switch direction under power
     digitalWrite(side.forwardPin, forward ? HIGH : LOW);
     digitalWrite(side.reversePin, forward ? LOW : HIGH);
   }
-  analogWrite(side.pwmPin, pwm);
+  writeEnable(side.pwmPin, static_cast<uint8_t>(pwm));
   side.output = output;
 }

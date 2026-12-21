@@ -7,7 +7,7 @@
 // Every field is an int16_t so that one table can describe them all.
 struct Settings {
   int16_t cruiseSpeed, slowSpeed, backSpeed, turnSpeed;  // PWM 0..255
-  int16_t slowCm, stopCm, sideCm;
+  int16_t slowCm, stopCm, sideCm, edgeCm;
   int16_t backupMs, turnMs, uTurnMs, testMs;
   int16_t invertLeft, invertRight;                       // 0 or 1
   int16_t leftTrim, rightTrim;                           // percent
