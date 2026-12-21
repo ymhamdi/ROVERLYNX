@@ -30,6 +30,7 @@ const Param PARAMS[] PROGMEM = {
     {"slowcm",  FIELD(slowCm),          SLOW_CM,           5,    300},
     {"stopcm",  FIELD(stopCm),          STOP_CM,           5,    200},
     {"sidecm",  FIELD(sideCm),          SIDE_CM,           5,    200},
+    {"edgecm",  FIELD(edgeCm),          EDGE_CM,           0,    200},
     {"backms",  FIELD(backupMs),        BACKUP_MS,         0,    3000},
     {"turnms",  FIELD(turnMs),          TURN_MS,           50,   5000},
     {"uturnms", FIELD(uTurnMs),         U_TURN_MS,         50,   8000},

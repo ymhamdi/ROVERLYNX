@@ -13,11 +13,15 @@ enum class FloorProgress : uint8_t {
   TURN_LEFT = 4,   // about to turn left
   TURN_RIGHT = 5,  // about to turn right
   FINISHED = 6,
+  DRIVING = 7,     // driving by itself (not a floor test)
 };
 
 // Write the progress and the lowest 5V reading so far. STARTED begins a new
-// entry. Takes up to about 10 ms, so call it while the motors are stopped.
+// entry, and so does DRIVING. Takes up to about 10 ms, so call it while the motors are stopped.
 void floorLogRecord(FloorProgress progress);
+
+// Store the lowest 5V reading so far in the newest entry (3 ms).
+void floorLogUpdate();
 
 // Note that the running test was cancelled (an `x` on serial).
 void floorLogCancelled();

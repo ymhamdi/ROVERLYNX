@@ -1,8 +1,11 @@
 // Robot - the state machine. Nothing in here waits: every update() looks at
 // the clock, does one small step and returns.
 //
-//   WAIT_START --g or hand wave--> CRUISE --obstacle--> BACKUP --> SCAN_LEFT
-//        --> SCAN_RIGHT --> TURN or U_TURN --> CRUISE ...
+//   WAIT_START --g or hand wave--> CRUISE --obstacle--> TURN --> CRUISE ...
+//   CRUISE --stuck or touching--> BACKUP --> SCAN_LEFT --> SCAN_RIGHT
+//        --> TURN or U_TURN (dead end) --> CRUISE
+//   While in CRUISE the head sweeps like a radar and the robot
+//   curves around what it sees. It only reverses when it is stuck.
 //   any state --x--> STOPPED --g--> CRUISE
 //   WAIT_START or STOPPED --test command--> TEST --> back where it came from
 //   power-up with `auto` = 1 --> TEST (floor test) --> STOPPED
@@ -17,11 +20,11 @@
 
 enum class State : uint8_t {
   WAIT_START,  // after power-up or reset: motors off until a start signal
-  CRUISE,      // driving forward
+  CRUISE,      // driving forward while the head looks around
   BACKUP,      // braking, then backing up a little
   SCAN_LEFT,   // measuring the left side
   SCAN_RIGHT,  // measuring the right side, then choosing a direction
-  TURN,        // turning on the spot towards the side with more room
+  TURN,        // tight turn on one standing wheel, until the road ahead is free
   U_TURN,      // both sides blocked: turning about 180 degrees
   STOPPED,     // emergency stop: only `g` starts the robot again
   TEST,        // running one of the test commands below
@@ -78,10 +81,24 @@ class Robot {
   void beginTest(Test test);
 
   void updateWaitStart();
+  void updateShake();
   void updateCruise();
+  void lookAhead();
+  void lookNext();
+  bool readLook(int16_t& cm) const;
+  int8_t sector() const;
+  int16_t& seen(int8_t sector) { return seenCm_[sector + 2]; }
+  int16_t roomLeft() { return min(seen(2), seen(1)); }
+  int16_t roomRight() { return min(seen(-2), seen(-1)); }
+  void chooseSide();
+  bool isPassing(bool left) const;
+  void steer();
+  void drive();
+  bool isStuck();
+  bool stopIfSilent();
   void updateBackup();
   void updateScan();
-  void updateTurn(uint16_t durationMs);
+  void updateTurn(uint16_t shortestMs);
   void updateTest();
   void updateServoTest();
   void updateSonarTest();
@@ -97,11 +114,24 @@ class Robot {
   uint32_t enteredAtMs_ = 0;
 
   int16_t frontCm_ = SONAR_FAR_CM;
-  int16_t leftCm_ = 0;
-  int16_t rightCm_ = 0;
 
   Wave wave_ = Wave::NEED_CLEAR;
   uint32_t waveSinceMs_ = 0;
+
+  uint8_t sweepStep_ = 0;    // position in SWEEP
+  int16_t seenCm_[5];        // latest distance per direction, far right first
+  int16_t steer_ = 0;  // -100 = hard left, 0 = straight, 100 = hard right
+  bool turnRight_ = true;
+  uint32_t nearSideMs_[2] = {0, 0};  // when something was last near: right, left
+  uint32_t lastTurnMs_ = 0;
+  uint8_t clearCount_ = 0;  // readings in a row with a free road, during a turn
+  int16_t stuckCm_ = 0;
+  uint32_t stuckSinceMs_ = 0;
+  bool isDriving_ = false;  // false until the road ahead has been measured
+  uint32_t drivingSinceMs_ = 0;
+
+  uint8_t shakeStep_ = 0;  // 0 = the head is not shaking
+  uint32_t lastShakeMs_ = 0;
 
   Test test_ = Test::MOTORS;
   State stateBeforeTest_ = State::WAIT_START;

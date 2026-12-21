@@ -28,28 +28,36 @@ const FloorStep FLOOR_TEST[] PROGMEM = {
 };
 constexpr uint8_t FLOOR_STEP_COUNT = sizeof(FLOOR_TEST) / sizeof(FLOOR_TEST[0]);
 
+// Where the head looks, one after the other, while driving. See Scanner::look().
+const int8_t SWEEP[] PROGMEM = {0, 1, 2, 1, 0, -1, -2, -1};
+
+constexpr int16_t SIDE_MARGIN_CM = 15;  // how much more room makes a side better
+
+// 0 = at `start` or further away, 100 = at `full` or closer.
+int16_t closeness(int16_t cm, int16_t start, int16_t full) {
+  if (cm >= start) return 0;
+  if (cm <= full) return 100;
+  return static_cast<int32_t>(start - cm) * 100 / (start - full);
+}
+
 }  // namespace
 
 Robot::Robot(Motors& motors, Sonar& sonar, Scanner& scanner)
     : motors_(motors), sonar_(sonar), scanner_(scanner) {}
 
 void Robot::begin() {
-  pinMode(LED_BUILTIN, OUTPUT);
   enter(State::WAIT_START);
   if (settings.autoFloorTest != 0) testFloor();
 }
 
 void Robot::update() {
-  // The Uno's own L light blinks during the floor test: "the program is running".
-  digitalWrite(LED_BUILTIN, isFloorTest() && (millis() / 250) % 2 == 0 ? HIGH : LOW);
-
   switch (state_) {
     case State::WAIT_START: updateWaitStart(); break;
     case State::CRUISE:     updateCruise(); break;
     case State::BACKUP:     updateBackup(); break;
     case State::SCAN_LEFT:
     case State::SCAN_RIGHT: updateScan(); break;
-    case State::TURN:       updateTurn(settings.turnMs); break;
+    case State::TURN:       updateTurn(SHORTEST_TURN_MS); break;
     case State::U_TURN:     updateTurn(settings.uTurnMs); break;
     case State::STOPPED:    pollFront(); break;  // for telemetry only
     case State::TEST:       updateTest(); break;
@@ -68,6 +76,8 @@ void Robot::emergencyStop() {
 
 bool Robot::start() {
   if (!isIdle()) return false;
+  lastTurnMs_ = 0;
+  floorLogRecord(FloorProgress::DRIVING);
   enter(State::CRUISE);
   return true;
 }
@@ -76,6 +86,7 @@ bool Robot::start() {
 void Robot::enter(State next) {
   state_ = next;
   enteredAtMs_ = millis();
+  shakeStep_ = 0;
 
   switch (next) {
     case State::WAIT_START:
@@ -83,13 +94,17 @@ void Robot::enter(State next) {
       wave_ = Wave::NEED_CLEAR;
       break;
     case State::CRUISE:
-      // The motors are stopped here, so the servo may move. updateCruise()
-      // only starts them once the servo has settled and the road is measured.
-      scanner_.center();
-      sonar_.clear();
+      // The motors are stopped here. updateCruise() starts them once the road
+      // ahead has been measured.
+      lookAhead();
+      steer_ = 0;
+      isDriving_ = false;
+      stuckCm_ = SONAR_FAR_CM;
+      for (int16_t& cm : seenCm_) cm = SONAR_FAR_CM;
       break;
     case State::BACKUP:
       motors_.stop();
+      floorLogUpdate();
       break;
     case State::SCAN_LEFT:
       scanner_.lookLeft();
@@ -101,11 +116,9 @@ void Robot::enter(State next) {
       break;
     case State::TURN:
     case State::U_TURN:
-      if (leftCm_ >= rightCm_) {
-        motors_.setSpeeds(-settings.turnSpeed, settings.turnSpeed);
-      } else {
-        motors_.setSpeeds(settings.turnSpeed, -settings.turnSpeed);
-      }
+      lookAhead();  // updateTurn() drives the motors
+      clearCount_ = 0;
+      floorLogUpdate();
       break;
     case State::STOPPED:
       sonar_.clear();
@@ -125,10 +138,41 @@ bool Robot::pollFront() {
 // ---------------------------------------------------------- WAIT_START ------
 
 void Robot::updateWaitStart() {
+  if (shakeStep_ != 0) {
+    updateShake();
+    return;
+  }
   scanner_.center();  // does nothing unless `set center` just changed it
-  if (pollFront() && isWaveComplete()) {
+  if (!pollFront()) return;
+
+  if (sonar_.isSilent()) {
+    // The robot cannot see a hand wave and would refuse to drive. Shake the
+    // head, so that this shows without a serial monitor.
+    if (millis() - lastShakeMs_ >= SHAKE_EVERY_MS) {
+      Serial.println(F("Sonar does not answer: check its wires"));
+      shakeStep_ = 1;
+      scanner_.look(1);
+    }
+    return;
+  }
+  if (isWaveComplete()) {
     Serial.println(F("Hand wave: starting"));
     runWaveAction();
+  }
+}
+
+// "No": left, right, left, right, then back to the center.
+void Robot::updateShake() {
+  if (!scanner_.isSettled()) return;
+  shakeStep_++;
+  if (shakeStep_ > 4) {
+    scanner_.center();
+    shakeStep_ = 0;
+    lastShakeMs_ = millis();
+  } else if (shakeStep_ % 2 == 0) {
+    scanner_.look(-1);
+  } else {
+    scanner_.look(1);
   }
 }
 
@@ -177,33 +221,149 @@ bool Robot::isWaveComplete() {
 
 // -------------------------------------------------------------- Driving ------
 
+// The head sweeps like a radar while the robot drives, and after every look the
+// steering is worked out again from everything it has seen. So the robot curves
+// around things, and only turns tightly when the road ahead is blocked.
 void Robot::updateCruise() {
-  if (!scanner_.isCentered()) {
-    // `set center` was used while driving. Stop before moving the servo, and
-    // never keep driving without looking ahead.
-    motors_.stop();
-    enter(State::CRUISE);
-    return;
-  }
-  // No decision without a new filtered reading. After entering CRUISE this
-  // also keeps the motors off until the servo has settled.
-  if (!pollFront()) return;
+  floorLogSample();
+  int16_t distance;
+  if (!scanner_.hasArrived() || !sonar_.update() || stopIfSilent()) return;
+  if (!readLook(distance)) return;
 
-  if (sonar_.isSilent()) {
-    // Without a sonar every road looks clear, so do not drive at all.
-    emergencyStop();
-    Serial.println(F("STOPPED: sonar does not answer, check its wires"));
-    return;
+  // Almost touching in the same direction as one sweep ago: jammed against it.
+  const bool isJammed = distance < TOO_CLOSE_CM && seen(sector()) < TOO_CLOSE_CM;
+  seen(sector()) = distance;
+  if (sector() == 0) {
+    frontCm_ = distance;
+  } else if (distance < settings.sideCm) {
+    nearSideMs_[sector() > 0] = millis();
   }
-  if (frontCm_ < settings.stopCm) {
+  if (isJammed || (sector() == 0 && isStuck())) {
+    Serial.println(F("Stuck: backing up"));
     enter(State::BACKUP);
     return;
   }
-  const int16_t speed = frontCm_ < settings.slowCm ? settings.slowSpeed : settings.cruiseSpeed;
-  motors_.setSpeeds(speed, speed);
+  if (sector() == 0 && frontCm_ < settings.stopCm) {
+    chooseSide();
+    Serial.println(turnRight_ ? F("Obstacle: turning right") : F("Obstacle: turning left"));
+    enter(frontCm_ < TOO_CLOSE_CM ? State::BACKUP : State::TURN);
+    return;
+  }
+  steer();
+  drive();
+  lookNext();
 }
 
+// One reading is enough for a free road at the side. Straight ahead, and for
+// anything near, it takes two, and a third one if those two do not agree.
+bool Robot::readLook(int16_t& cm) const {
+  const uint8_t count = sonar_.count();
+  if (count >= CRUISE_SAMPLES) {
+    cm = sonar_.median(CRUISE_SAMPLES);
+    return true;
+  }
+  const bool isEnough = count == 1 && sector() != 0 && sonar_.last() >= HALF_SIDE_CM;
+  const bool isAgreed = count == 2 && sonar_.median(2) - sonar_.closest(2) < 20;
+  cm = sonar_.last();
+  return isEnough || isAgreed;
+}
+
+int8_t Robot::sector() const { return static_cast<int8_t>(pgm_read_byte(&SWEEP[sweepStep_])); }
+
+// Which way to go around something ahead. Keeps the direction unless the other
+// side is clearly better, so the robot does not swing left and right.
+void Robot::chooseSide() {
+  if (isPassing(true) != isPassing(false)) {
+    turnRight_ = isPassing(true);
+    return;
+  }
+  const bool justTurned = lastTurnMs_ != 0 && millis() - lastTurnMs_ < SAME_TURN_MS;
+  if (justTurned) return;
+  const int16_t difference = roomRight() - roomLeft();
+  if (abs(difference) > SIDE_MARGIN_CM) turnRight_ = difference > 0;
+}
+
+// The sonar cannot see what is right beside the robot, so remember it for a
+// moment. Otherwise the robot turns back too early and hits it with a wheel.
+bool Robot::isPassing(bool left) const {
+  return nearSideMs_[left] != 0 && millis() - nearSideMs_[left] < PASSING_MS;
+}
+
+// Every near thing pushes the steering away from it, harder when it is closer.
+void Robot::steer() {
+  int16_t push = closeness(seen(1), HALF_SIDE_CM, HALF_EDGE_CM) -
+                 closeness(seen(-1), HALF_SIDE_CM, HALF_EDGE_CM) +
+                 closeness(seen(2), settings.sideCm, settings.edgeCm) -
+                 closeness(seen(-2), settings.sideCm, settings.edgeCm);
+  const int16_t ahead = closeness(frontCm_, settings.slowCm, settings.stopCm);
+  if (ahead > 0) {
+    chooseSide();
+    push += turnRight_ ? ahead : -ahead;
+  }
+  if ((push > 0 && isPassing(false)) || (push < 0 && isPassing(true))) push = 0;
+  steer_ = constrain(push, -100, 100);
+}
+
+// True if the distance ahead has not changed for STUCK_MS while driving: the
+// wheels are turning on the spot, or blocked by something the sonar cannot see.
+bool Robot::isStuck() {
+  const uint32_t now = millis();
+  const bool hasMoved = frontCm_ >= SONAR_FAR_CM || abs(frontCm_ - stuckCm_) > STUCK_CM;
+  if (!isDriving_ || hasMoved) {
+    stuckCm_ = frontCm_;
+    stuckSinceMs_ = now;
+    return false;
+  }
+  return now - stuckSinceMs_ >= STUCK_MS;
+}
+
+// Without a sonar every road looks clear, so do not drive at all. In
+// WAIT_START the head shows the fault, and a hand wave works again once the
+// sonar does.
+bool Robot::stopIfSilent() {
+  if (!sonar_.isSilent()) return false;
+  Serial.println(F("Stopping: sonar does not answer"));
+  motors_.stop();
+  enter(State::WAIT_START);
+  return true;
+}
+
+void Robot::lookAhead() {
+  sweepStep_ = 0;
+  scanner_.center();
+  sonar_.clear();
+}
+
+void Robot::lookNext() {
+  // The motors draw the most current while they speed up, so the servo waits.
+  const bool isSpeedingUp = millis() - drivingSinceMs_ < static_cast<uint32_t>(settings.rampMs);
+  if (!isSpeedingUp) {
+    sweepStep_ = (sweepStep_ + 1) % sizeof(SWEEP);
+    scanner_.look(sector());
+  }
+  sonar_.clear();
+}
+
+// Turn steer_ into wheel speeds. The outer wheel gets a little faster and the
+// inner one slower, down to standing still. No wheel ever runs backwards here.
+void Robot::drive() {
+  if (!isDriving_) {
+    isDriving_ = true;
+    drivingSinceMs_ = millis();
+  }
+  const int16_t near = constrain(frontCm_, settings.stopCm, settings.slowCm);
+  const int16_t base = map(near, settings.stopCm, settings.slowCm, settings.slowSpeed, settings.cruiseSpeed);
+  const int16_t strength = abs(steer_);
+  const int16_t outer = base + (settings.turnSpeed - base) * strength / 100;
+  int16_t inner = base * (100 - strength) / 100;
+  // Below minPwm a wheel only hums, so roll slowly or stand still.
+  if (inner < settings.minPwm) inner = strength < 70 ? settings.minPwm : 0;
+  motors_.setSpeeds(steer_ >= 0 ? outer : inner, steer_ >= 0 ? inner : outer);
+}
+
+// The only place where the robot reverses: it is stuck or touches something.
 void Robot::updateBackup() {
+  floorLogSample();
   const uint32_t elapsed = timeInState();
   if (elapsed < BRAKE_MS) return;  // stand still before reversing
   if (elapsed < BRAKE_MS + static_cast<uint32_t>(settings.backupMs)) {
@@ -221,26 +381,47 @@ void Robot::updateScan() {
   const int16_t distance = sonar_.median(SCAN_SAMPLES);
 
   if (state_ == State::SCAN_LEFT) {
-    leftCm_ = distance;
+    seen(2) = distance;
     enter(State::SCAN_RIGHT);
     return;
   }
 
-  rightCm_ = distance;
-  const bool bothBlocked = leftCm_ < settings.sideCm && rightCm_ < settings.sideCm;
+  seen(-2) = distance;
+  const bool bothBlocked = seen(2) < settings.sideCm && seen(-2) < settings.sideCm;
+  if (seen(2) != seen(-2)) turnRight_ = seen(-2) > seen(2);
   Serial.print(F("Scan: left="));
-  Serial.print(leftCm_);
+  Serial.print(seen(2));
   Serial.print(F(" right="));
-  Serial.print(rightCm_);
+  Serial.print(seen(-2));
   Serial.println(bothBlocked ? F(" -> U-turn")
-                             : (leftCm_ >= rightCm_ ? F(" -> turn left") : F(" -> turn right")));
+                             : (turnRight_ ? F(" -> turn right") : F(" -> turn left")));
   enter(bothBlocked ? State::U_TURN : State::TURN);
 }
 
-void Robot::updateTurn(uint16_t durationMs) {
-  if (timeInState() < durationMs) return;
-  motors_.stop();
+// Tight turn: the outer wheel drives around the inner one, which stands still,
+// until the road ahead is free. This does not depend on the floor or on how
+// full the batteries are, as a fixed time would.
+void Robot::updateTurn(uint16_t shortestMs) {
+  floorLogSample();
+  const uint32_t elapsed = timeInState();
+  if (elapsed >= LONGEST_TURN_MS) {
+    Serial.println(F("No way out here: backing up"));
+    enter(State::BACKUP);
+    return;
+  }
+  // Push harder the longer it takes, in case the wheel is not turning yet.
+  const int16_t speed = static_cast<int16_t>(min(settings.turnSpeed + elapsed / 16, 255UL));
+  motors_.setSpeeds(turnRight_ ? speed : 0, turnRight_ ? 0 : speed);
+
+  if (!scanner_.hasArrived() || !sonar_.update() || stopIfSilent()) return;
+  clearCount_ = sonar_.last() >= CLEAR_CM ? clearCount_ + 1 : 0;
+  if (clearCount_ < 2 || elapsed < shortestMs) return;
+
+  lastTurnMs_ = millis();
   enter(State::CRUISE);
+  frontCm_ = sonar_.last();
+  drive();  // the road ahead was just measured, so roll on without a stop...
+  drivingSinceMs_ -= settings.rampMs;  // ...and start looking around at once
 }
 
 // ---------------------------------------------------------------- Tests ------

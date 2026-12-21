@@ -10,13 +10,21 @@ void Scanner::begin() {
   // The real starting position is unknown, so allow for a full swing.
   movedAtMs_ = millis();
   waitMs_ = 2 * settings.servoSettleMs;
+  shortWaitMs_ = waitMs_;
 }
 
 void Scanner::center() { moveTo(centerAngle()); }
 void Scanner::lookLeft() { moveTo(centerAngle() + settings.scanLeftDeg); }
 void Scanner::lookRight() { moveTo(centerAngle() + settings.scanRightDeg); }
 
+void Scanner::look(int8_t sector) {
+  const int16_t side = sector > 0 ? settings.scanLeftDeg : settings.scanRightDeg;
+  moveTo(centerAngle() + side * abs(sector) / 2);
+}
+
 bool Scanner::isSettled() const { return millis() - movedAtMs_ >= waitMs_; }
+
+bool Scanner::hasArrived() const { return millis() - movedAtMs_ >= shortWaitMs_; }
 
 bool Scanner::isCentered() const { return angle_ == centerAngle(); }
 
@@ -34,4 +42,5 @@ void Scanner::moveTo(int16_t angle) {
   // longer, so it gets proportionally more time.
   const int32_t wait = static_cast<int32_t>(settings.servoSettleMs) * max(travel, 90) / 90;
   waitMs_ = static_cast<uint16_t>(wait);
+  shortWaitMs_ = DRIVE_SETTLE_MS + 3 * travel;
 }

@@ -62,6 +62,12 @@ int16_t Sonar::median(uint8_t n) const {
   return sorted[n / 2];
 }
 
+int16_t Sonar::closest(uint8_t n) const {
+  int16_t smallest = newest(0);
+  for (uint8_t i = 1; i < n; i++) smallest = min(smallest, newest(i));
+  return smallest;
+}
+
 int16_t Sonar::newest(uint8_t age) const {
   return history_[(next_ + SONAR_HISTORY - 1 - age) % SONAR_HISTORY];
 }
