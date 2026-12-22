@@ -44,7 +44,7 @@ void Console::printBanner(SettingsSource source) {
       break;
   }
   if (powerIsDriving()) {
-    Serial.println(F("RESTARTED DURING A DRIVE, DRIVING ON. x = stop"));
+    Serial.println(F("RESTARTED DURING A DRIVE, DRIVING ON IN 2 S. x = stop"));
   } else if (settings.autoFloorTest != 0) {
     Serial.println(F("FLOOR TEST STARTS BY ITSELF, x = cancel, h = help"));
   } else {

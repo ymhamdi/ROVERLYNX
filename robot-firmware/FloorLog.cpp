@@ -20,6 +20,11 @@ constexpr uint8_t ENTRY_SIZE = COUNTERS + COUNTER_COUNT;
 constexpr uint8_t CANCELLED_FLAG = 0x80;  // added to the progress byte
 constexpr uint8_t MV_PER_UNIT = 25;       // the 5V reading is stored in 25 mV steps
 constexpr uint8_t NOT_MEASURED = 255;
+constexpr uint16_t TEN_SECONDS_MS = 10000;
+
+// Time driven but not counted yet. In .noinit, so a restart does not lose it.
+uint16_t uncountedMs __attribute__((section(".noinit")));
+uint32_t lastDrivingMs = 0;
 
 uint8_t newestEntry() {
   const uint8_t index = EEPROM.read(NEWEST_ADDRESS);
@@ -60,9 +65,23 @@ void floorLogRecord(FloorProgress progress) {
     EEPROM.update(NEWEST_ADDRESS, entry);
     for (uint8_t i = 0; i < COUNTER_COUNT; i++) EEPROM.update(addressOf(entry) + COUNTERS + i, 0);
     powerForgetLowest();
+    uncountedMs = 0;
+    lastDrivingMs = millis();
   }
   EEPROM.update(addressOf(entry), static_cast<uint8_t>(progress));
   storeLowest();
+}
+
+void floorLogDriving() {
+  const uint32_t now = millis();
+  // After a restart millis() starts again at 0, and the first pass adds the
+  // time since then. The limit only guards against a stale lastDrivingMs.
+  uncountedMs += static_cast<uint16_t>(min(now - lastDrivingMs, 1000UL));
+  lastDrivingMs = now;
+  if (uncountedMs >= TEN_SECONDS_MS) {
+    uncountedMs -= TEN_SECONDS_MS;
+    floorLogCount(DriveEvent::TEN_SECONDS);
+  }
 }
 
 void floorLogCount(DriveEvent event) {

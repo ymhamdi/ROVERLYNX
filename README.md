@@ -8,7 +8,7 @@ While the robot drives, its head sweeps like a radar: 50° to each side, in five
 
 | Check | Result |
 |---|---|
-| Build | No warnings from the project code. 19,690 bytes flash (61%), 539 bytes RAM (26%) |
+| Build | No warnings from the project code. 19,802 bytes flash (61%), 545 bytes RAM (26%) |
 | Sonar, servo and both wheels, on the bench | Working |
 | Floor, on battery: straight drive and 90° turns | Working, checked with slower speeds than the current ones |
 | Floor, on battery: driving by itself | Working with the previous version (30° sweep) |
@@ -92,7 +92,7 @@ arduino-cli upload -p COM5 --fqbn arduino:avr:uno robot-firmware
 
 If the head shakes "no" every 2 seconds, the sonar does not answer. The robot stands still until it does, and then drives on by itself.
 
-**Weak batteries:** when the 5 V line drops below 4.0 V, the motors get less power. If it still falls below about 2.7 V, the Uno restarts. The robot then drives on by itself with a little less power, **without a new hand wave**. The reset button does the same during a drive, and so does opening the serial port. Only switching the battery off or sending `x` ends a drive.
+**Weak batteries:** when the 5 V line drops below 4.0 V, the motors get less power. If it still falls below about 2.7 V, the Uno restarts. The robot then rests for 2 seconds, so the batteries can recover, and drives on by itself with a little less power, **without a new hand wave**. The reset button does the same during a drive, and so does opening the serial port. Only switching the battery off or sending `x` ends a drive.
 
 **Over USB:** send `g` to start and `x` to stop.
 

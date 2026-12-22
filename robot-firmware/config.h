@@ -67,6 +67,7 @@ constexpr uint16_t POWER_LOW_MV = 4000;      // 5V line below this: give the mot
 constexpr int16_t POWER_MIN_PWM = 110;       // ...but never less than this
 constexpr uint8_t POWER_RAISE_MS = 40;       // give back one PWM step every 40 ms
 constexpr int16_t POWER_RESTART_STEP = 35;   // after a restart: this much less for the rest of the drive
+constexpr uint16_t RESTART_REST_MS = 2000;   // after a restart: let the batteries recover before driving on
 
 // --------------------------------------------------------------- Servo ------
 // Scan angles are measured from "straight ahead". On this robot a positive angle

@@ -26,6 +26,10 @@ enum class DriveEvent : uint8_t {
 // a new entry. Takes up to about 25 ms, so call it while the motors are stopped.
 void floorLogRecord(FloorProgress progress);
 
+// Call on every pass while the robot drives. Adds up the time driven, also
+// across restarts, and counts DriveEvent::TEN_SECONDS.
+void floorLogDriving();
+
 // Add one to a counter of the newest entry and store the lowest 5V reading (7 ms).
 void floorLogCount(DriveEvent event);
 

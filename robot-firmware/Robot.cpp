@@ -32,7 +32,6 @@ constexpr uint8_t FLOOR_STEP_COUNT = sizeof(FLOOR_TEST) / sizeof(FLOOR_TEST[0]);
 // Where the head looks, one after the other, while driving. See Scanner::look().
 const int8_t SWEEP[] PROGMEM = {0, 1, 2, 1, 0, -1, -2, -1};
 
-constexpr uint16_t LOG_EVERY_MS = 10000;  // matches DriveEvent::TEN_SECONDS
 constexpr int16_t SIDE_MARGIN_CM = 15;  // how much more room makes a side better
 
 // 0 = at `start` or further away, 100 = at `full` or closer.
@@ -51,19 +50,17 @@ void Robot::begin() {
   enter(State::WAIT_START);
   if (powerIsDriving()) {
     // The batteries sagged and the Uno restarted. Only switching the battery off
-    // (or an x) ends a drive, so go on without a new start signal.
+    // (or an x) ends a drive, so go on without a new start signal, after a rest
+    // that lets the batteries recover. updateWaitStart() does the rest.
     floorLogCount(DriveEvent::RESTART);
-    enter(State::CRUISE);
+    restAfterRestartMs_ = millis() + RESTART_REST_MS;
   } else if (settings.autoFloorTest != 0) {
     testFloor();
   }
 }
 
 void Robot::update() {
-  if (powerIsDriving() && millis() - lastLogMs_ >= LOG_EVERY_MS) {
-    lastLogMs_ = millis();
-    floorLogCount(DriveEvent::TEN_SECONDS);
-  }
+  if (powerIsDriving()) floorLogDriving();
 
   switch (state_) {
     case State::WAIT_START: updateWaitStart(); break;
@@ -92,7 +89,6 @@ void Robot::emergencyStop() {
 bool Robot::start() {
   if (!isIdle()) return false;
   lastTurnMs_ = 0;
-  lastLogMs_ = millis();
   floorLogRecord(FloorProgress::DRIVING);
   powerSetDriving(true);
   enter(State::CRUISE);
@@ -170,8 +166,10 @@ void Robot::updateWaitStart() {
     }
     return;
   }
+  // In the middle of a drive: after a restart, or the sonar is answering again.
   if (powerIsDriving()) {
-    Serial.println(F("Sonar answers again: driving on"));
+    if (static_cast<int32_t>(millis() - restAfterRestartMs_) < 0) return;
+    Serial.println(F("Driving on"));
     enter(State::CRUISE);
     return;
   }
