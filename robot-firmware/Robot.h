@@ -6,6 +6,8 @@
 //        --> TURN or U_TURN (dead end) --> CRUISE
 //   While in CRUISE the head sweeps like a radar and the robot
 //   curves around what it sees. It only reverses when it is stuck.
+//   CRUISE --sonar does not answer--> WAIT_START --it answers again--> CRUISE
+//   A restart during a drive (batteries sagged) --> WAIT_START --2 s--> CRUISE
 //   any state --x--> STOPPED --g--> CRUISE
 //   WAIT_START or STOPPED --test command--> TEST --> back where it came from
 //   power-up with `auto` = 1 --> TEST (floor test) --> STOPPED
@@ -129,6 +131,7 @@ class Robot {
   uint32_t stuckSinceMs_ = 0;
   bool isDriving_ = false;  // false until the road ahead has been measured
   uint32_t drivingSinceMs_ = 0;
+  uint32_t restAfterRestartMs_ = 0;  // when the rest after a restart ends
 
   uint8_t shakeStep_ = 0;  // 0 = the head is not shaking
   uint32_t lastShakeMs_ = 0;

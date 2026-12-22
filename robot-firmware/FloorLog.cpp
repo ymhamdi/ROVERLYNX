@@ -2,27 +2,46 @@
 
 #include <EEPROM.h>
 
+#include "Power.h"
+
 namespace {
 
 // Well after the settings, which start at address 0 (checked in Settings.cpp).
-constexpr int NEWEST_ADDRESS = 300;   // number of the newest entry
-constexpr int ENTRIES_ADDRESS = 301;  // two bytes per entry: progress, lowest 5V
+constexpr int NEWEST_ADDRESS = 400;   // number of the newest entry
+constexpr int ENTRIES_ADDRESS = 401;
 constexpr uint8_t ENTRY_COUNT = 16;
+
+// The bytes of one entry: progress, lowest 5V, then one counter per DriveEvent.
+constexpr uint8_t LOWEST = 1;
+constexpr uint8_t COUNTERS = 2;
+constexpr uint8_t COUNTER_COUNT = 3;
+constexpr uint8_t ENTRY_SIZE = COUNTERS + COUNTER_COUNT;
 
 constexpr uint8_t CANCELLED_FLAG = 0x80;  // added to the progress byte
 constexpr uint8_t MV_PER_UNIT = 25;       // the 5V reading is stored in 25 mV steps
 constexpr uint8_t NOT_MEASURED = 255;
-constexpr uint8_t SETTLE_MS = 20;         // the internal reference needs a moment
+constexpr uint16_t TEN_SECONDS_MS = 10000;
 
-uint16_t lowestMv = UINT16_MAX;
-uint32_t sampleFromMs = 0;
+// Time driven but not counted yet. In .noinit, so a restart does not lose it.
+uint16_t uncountedMs __attribute__((section(".noinit")));
+uint32_t lastDrivingMs = 0;
 
 uint8_t newestEntry() {
   const uint8_t index = EEPROM.read(NEWEST_ADDRESS);
   return index < ENTRY_COUNT ? index : ENTRY_COUNT - 1;  // blank EEPROM reads 255
 }
 
-int addressOf(uint8_t entry) { return ENTRIES_ADDRESS + 2 * entry; }
+int addressOf(uint8_t entry) { return ENTRIES_ADDRESS + ENTRY_SIZE * entry; }
+
+int counterAddress(uint8_t entry, DriveEvent event) {
+  return addressOf(entry) + COUNTERS + static_cast<uint8_t>(event);
+}
+
+void storeLowest() {
+  const uint16_t mv = powerLowestMv();
+  EEPROM.update(addressOf(newestEntry()) + LOWEST,
+                mv == 0 ? NOT_MEASURED : static_cast<uint8_t>(min(mv / MV_PER_UNIT, 254)));
+}
 
 const __FlashStringHelper* describe(uint8_t progress) {
   switch (static_cast<FloorProgress>(progress)) {
@@ -44,19 +63,32 @@ void floorLogRecord(FloorProgress progress) {
   if (progress == FloorProgress::STARTED || progress == FloorProgress::DRIVING) {
     entry = (entry + 1) % ENTRY_COUNT;
     EEPROM.update(NEWEST_ADDRESS, entry);
-    lowestMv = UINT16_MAX;
-    // Measure the internal 1.1 V reference against the 5V line.
-    ADMUX = _BV(REFS0) | _BV(MUX3) | _BV(MUX2) | _BV(MUX1);
-    sampleFromMs = millis() + SETTLE_MS;
+    for (uint8_t i = 0; i < COUNTER_COUNT; i++) EEPROM.update(addressOf(entry) + COUNTERS + i, 0);
+    powerForgetLowest();
+    uncountedMs = 0;
+    lastDrivingMs = millis();
   }
   EEPROM.update(addressOf(entry), static_cast<uint8_t>(progress));
-  floorLogUpdate();
+  storeLowest();
 }
 
-void floorLogUpdate() {
-  EEPROM.update(addressOf(newestEntry()) + 1,
-                lowestMv == UINT16_MAX ? NOT_MEASURED
-                                       : static_cast<uint8_t>(min(lowestMv / MV_PER_UNIT, 254)));
+void floorLogDriving() {
+  const uint32_t now = millis();
+  // After a restart millis() starts again at 0, and the first pass adds the
+  // time since then. The limit only guards against a stale lastDrivingMs.
+  uncountedMs += static_cast<uint16_t>(min(now - lastDrivingMs, 1000UL));
+  lastDrivingMs = now;
+  if (uncountedMs >= TEN_SECONDS_MS) {
+    uncountedMs -= TEN_SECONDS_MS;
+    floorLogCount(DriveEvent::TEN_SECONDS);
+  }
+}
+
+void floorLogCount(DriveEvent event) {
+  const int address = counterAddress(newestEntry(), event);
+  const uint8_t count = EEPROM.read(address);
+  if (count < 255) EEPROM.update(address, count + 1);
+  storeLowest();
 }
 
 void floorLogCancelled() {
@@ -64,29 +96,27 @@ void floorLogCancelled() {
   EEPROM.update(address, EEPROM.read(address) | CANCELLED_FLAG);
 }
 
-void floorLogSample() {
-  if (static_cast<int32_t>(millis() - sampleFromMs) < 0) return;
-  ADCSRA |= _BV(ADSC);
-  while (ADCSRA & _BV(ADSC)) {}  // about 0.1 ms
-  const uint16_t reading = ADC;
-  if (reading == 0) return;
-  // 1.1 V * 1023 * 1000. The reference itself is only exact to about 10%.
-  const uint16_t mv = static_cast<uint16_t>(1125300UL / reading);
-  if (mv < lowestMv) lowestMv = mv;
-}
-
 void floorLogPrint() {
-  Serial.println(F("Floor tests, oldest first:"));
+  Serial.println(F("Last drives and floor tests, oldest first:"));
   bool any = false;
   for (uint8_t i = 1; i <= ENTRY_COUNT; i++) {
-    const int address = addressOf((newestEntry() + i) % ENTRY_COUNT);
+    const uint8_t entry = (newestEntry() + i) % ENTRY_COUNT;
+    const int address = addressOf(entry);
     const uint8_t progress = EEPROM.read(address);
-    const uint8_t lowest = EEPROM.read(address + 1);
+    const uint8_t lowest = EEPROM.read(address + LOWEST);
     if (progress == 255) continue;
     const __FlashStringHelper* text = describe(progress & ~CANCELLED_FLAG);
     if (text == nullptr) continue;
     any = true;
     Serial.print(text);
+    if (progress == static_cast<uint8_t>(FloorProgress::DRIVING)) {
+      Serial.print(F(" for "));
+      Serial.print(EEPROM.read(counterAddress(entry, DriveEvent::TEN_SECONDS)) * 10);
+      Serial.print(F(" s or a bit more, restarts "));
+      Serial.print(EEPROM.read(counterAddress(entry, DriveEvent::RESTART)));
+      Serial.print(F(", sonar lost "));
+      Serial.print(EEPROM.read(counterAddress(entry, DriveEvent::SONAR_LOST)));
+    }
     if (progress & CANCELLED_FLAG) Serial.print(F(", cancelled by x"));
     if (lowest != NOT_MEASURED) {
       Serial.print(F(", lowest 5V line "));

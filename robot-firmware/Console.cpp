@@ -1,6 +1,7 @@
 #include "Console.h"
 
 #include "FloorLog.h"
+#include "Power.h"
 
 namespace {
 
@@ -13,7 +14,7 @@ const char HELP_TEXT[] PROGMEM =
     "c            center the servo\r\n"
     "d            print 10 sonar readings\r\n"
     "f            run the whole floor test (the robot DRIVES)\r\n"
-    "l            show how far the last floor tests got\r\n"
+    "l            show the last drives and floor tests\r\n"
     "set <p> <v>  change a setting, for example: set cruise 150\r\n"
     "p            print all settings\r\n"
     "save         keep the settings after power-off\r\n"
@@ -42,7 +43,9 @@ void Console::printBanner(SettingsSource source) {
       Serial.println(F("Settings: config.h (edited since the last save)"));
       break;
   }
-  if (settings.autoFloorTest != 0) {
+  if (powerIsDriving()) {
+    Serial.println(F("RESTARTED DURING A DRIVE, DRIVING ON IN 2 S. x = stop"));
+  } else if (settings.autoFloorTest != 0) {
     Serial.println(F("FLOOR TEST STARTS BY ITSELF, x = cancel, h = help"));
   } else {
     Serial.println(F("Waiting for g or a hand wave. h = help"));
@@ -192,7 +195,7 @@ void Console::continueReport() {
   }
 }
 
-// One line, for example: [CRUISE] front=123 L=160 R=160
+// One line, for example: [CRUISE] front=123 L=190 R=190 mV=4950
 void Console::printTelemetry() {
   const uint32_t now = millis();
   if (now - lastTelemetryMs_ < TELEMETRY_MS || !isTxBufferEmpty()) return;
@@ -205,5 +208,7 @@ void Console::printTelemetry() {
   Serial.print(F(" L="));
   Serial.print(motors_.leftPwm());
   Serial.print(F(" R="));
-  Serial.println(motors_.rightPwm());
+  Serial.print(motors_.rightPwm());
+  Serial.print(F(" mV="));
+  Serial.println(powerMv());
 }
