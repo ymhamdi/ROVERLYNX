@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 910 480" width="910" height="480" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Wiring as built: the battery feeds the L298N and the Uno's DC jack; six signal wires from the Uno to the L298N; the servo and the sonar plug into the sensor shield</title>
+  <rect x="1" y="1" width="908" height="478" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <text x="560" y="40" font-size="20" font-weight="700" fill="#1f2328">Wiring, as built</text>
+  <g stroke="#cf222e" stroke-width="3" fill="none"><line x1="130" y1="90" x2="130" y2="170"/><polyline points="230,60 535,60 535,150"/></g>
+  <text x="138" y="135" font-size="12" fill="#cf222e">+12V</text><text x="400" y="52" font-size="12" fill="#cf222e">DC jack</text>
+  <g stroke="#57606a" stroke-width="3"><line x1="250" y1="208" x2="420" y2="208"/><line x1="250" y1="240" x2="420" y2="240"/><line x1="80" y1="290" x2="80" y2="370"/><line x1="200" y1="290" x2="200" y2="370"/><line x1="650" y1="190" x2="700" y2="90"/><line x1="650" y1="245" x2="700" y2="245"/></g>
+  <line x1="250" y1="276" x2="420" y2="276" stroke="#d4a72c" stroke-width="3"/>
+  <g font-size="12" fill="#1f2328"><text x="258" y="201">ENA D7 · IN1 D6 · IN2 D5</text><text x="258" y="233">ENB D3 · IN3 D4 · IN4 D2</text><text x="258" y="269">5V+ → a shield V pin</text><text x="88" y="335">OUT1/2</text><text x="208" y="335">OUT3/4</text></g>
+  <g font-size="14" fill="#1f2328">
+    <rect x="30" y="30" width="200" height="60" rx="10" fill="#fff8c5" stroke="#9a6700"/><text x="130" y="56" text-anchor="middle" font-weight="700">6 × AA battery, 9 V</text><text x="130" y="76" text-anchor="middle" font-size="12">through a switch</text>
+    <rect x="30" y="170" width="220" height="120" rx="10" fill="#f6f8fa" stroke="#57606a"/><text x="140" y="215" text-anchor="middle" font-weight="700">L298N</text><text x="140" y="236" text-anchor="middle" font-size="12">motor driver</text><text x="140" y="256" text-anchor="middle" font-size="12">ENA / ENB jumpers removed</text>
+    <rect x="30" y="370" width="100" height="56" rx="10" fill="#f6f8fa" stroke="#57606a"/><text x="80" y="403" text-anchor="middle">left motor</text>
+    <rect x="150" y="370" width="100" height="56" rx="10" fill="#f6f8fa" stroke="#57606a"/><text x="200" y="403" text-anchor="middle">right motor</text>
+    <rect x="420" y="150" width="230" height="170" rx="10" fill="#ddf4ff" stroke="#0969da"/><text x="535" y="222" text-anchor="middle" font-weight="700">Arduino Uno</text><text x="535" y="242" text-anchor="middle" font-size="12">(CH340 clone)</text><text x="535" y="262" text-anchor="middle" font-size="12">+ Sensor Shield v5.0</text>
+    <rect x="700" y="55" width="180" height="76" rx="10" fill="#f6f8fa" stroke="#57606a"/><text x="790" y="80" text-anchor="middle" font-weight="700">SG90 servo</text><text x="790" y="100" text-anchor="middle" font-size="12">turns the head · D11</text><text x="790" y="118" text-anchor="middle" font-size="12">power from the shield</text>
+    <rect x="700" y="205" width="180" height="80" rx="10" fill="#f6f8fa" stroke="#57606a"/><text x="790" y="230" text-anchor="middle" font-weight="700">HC-SR04 sonar</text><text x="790" y="250" text-anchor="middle" font-size="12">Trig D13 · Echo D12</text><text x="790" y="268" text-anchor="middle" font-size="12">power from the shield</text>
+  </g>
+  <g font-size="13" fill="#1f2328">
+    <text x="300" y="372">• D7 has no hardware PWM: Timer2 interrupts make it, in step with D3.</text>
+    <text x="300" y="396">• D13 is also the Uno's L light, so it flickers with every ping.</text>
+    <text x="300" y="420" font-weight="700" fill="#cf222e">• Never USB and battery ON together: the 5V+ wire joins the supplies.</text>
+  </g>
+  <text x="300" y="456" font-size="12" fill="#57606a">Pins: robot-firmware/config.h · power path: as measured on the robot</text>
+</svg>

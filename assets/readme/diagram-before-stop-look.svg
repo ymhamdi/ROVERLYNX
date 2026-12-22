@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 420" width="440" height="420" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Before: the first version drove straight, stopped at 25 cm, backed up, looked left and right, then turned on the spot</title>
+  <rect x="1" y="1" width="438" height="418" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <text x="24" y="38" font-size="19" font-weight="700" fill="#1f2328">Before: stop, back up, look</text>
+  <g font-size="14" fill="#1f2328">
+    <rect x="40" y="60" width="360" height="48" rx="10" fill="#f6f8fa" stroke="#8c959f"/><text x="220" y="89" text-anchor="middle">drive straight, head fixed ahead</text>
+    <rect x="40" y="128" width="360" height="48" rx="10" fill="#f6f8fa" stroke="#8c959f"/><text x="220" y="157" text-anchor="middle">slow down at 50 cm, <tspan font-weight="700">stop</tspan> at 25 cm</text>
+    <rect x="40" y="196" width="360" height="48" rx="10" fill="#fff1e5" stroke="#bc4c00"/><text x="220" y="225" text-anchor="middle"><tspan font-weight="700">back up</tspan>, every time</text>
+    <rect x="40" y="264" width="360" height="48" rx="10" fill="#f6f8fa" stroke="#8c959f"/><text x="220" y="293" text-anchor="middle">look left, look right, standing still</text>
+    <rect x="40" y="332" width="360" height="48" rx="10" fill="#fff1e5" stroke="#bc4c00"/><text x="220" y="361" text-anchor="middle">turn on the spot: <tspan font-weight="700">one wheel backwards</tspan></text>
+  </g>
+  <g stroke="#57606a" stroke-width="2" fill="#57606a"><line x1="220" y1="108" x2="220" y2="122"/><line x1="220" y1="176" x2="220" y2="190"/><line x1="220" y1="244" x2="220" y2="258"/><line x1="220" y1="312" x2="220" y2="326"/></g>
+  <text x="220" y="404" text-anchor="middle" font-size="12" fill="#57606a">first version, commit c64dad3 (README)</text>
+</svg>

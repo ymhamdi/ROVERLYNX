@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 420" width="440" height="420" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Now: the head sweeps while the robot drives, it slows down and curves away from 75 cm, turns on one standing wheel at 30 cm, and backs up only when stuck</title>
+  <rect x="1" y="1" width="438" height="418" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <text x="24" y="38" font-size="19" font-weight="700" fill="#1f2328">Now: look around, curve away</text>
+  <g font-size="14" fill="#1f2328">
+    <rect x="40" y="60" width="360" height="48" rx="10" fill="#ddf4ff" stroke="#0969da"/><text x="220" y="89" text-anchor="middle">drive while the head sweeps <tspan font-weight="700">±50°</tspan></text>
+    <rect x="40" y="128" width="360" height="48" rx="10" fill="#f6f8fa" stroke="#8c959f"/><text x="220" y="157" text-anchor="middle">from 75 cm: slow down and <tspan font-weight="700">curve away</tspan></text>
+    <rect x="40" y="196" width="360" height="48" rx="10" fill="#f6f8fa" stroke="#8c959f"/><text x="220" y="225" text-anchor="middle">at 30 cm: turn on <tspan font-weight="700">one standing wheel</tspan></text>
+    <rect x="40" y="264" width="360" height="48" rx="10" fill="#f6f8fa" stroke="#8c959f"/><text x="220" y="293" text-anchor="middle">roll on as soon as 50 cm is free</text>
+    <rect x="40" y="332" width="360" height="48" rx="10" fill="#dafbe1" stroke="#1a7f37"/><text x="220" y="361" text-anchor="middle">back up <tspan font-weight="700">only when stuck</tspan></text>
+  </g>
+  <g stroke="#57606a" stroke-width="2"><line x1="220" y1="108" x2="220" y2="122"/><line x1="220" y1="176" x2="220" y2="190"/><line x1="220" y1="244" x2="220" y2="258"/><line x1="220" y1="312" x2="220" y2="326"/></g>
+  <text x="220" y="404" text-anchor="middle" font-size="12" fill="#57606a">main today, values from config.h</text>
+</svg>

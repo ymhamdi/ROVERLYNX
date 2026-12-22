@@ -46,6 +46,18 @@ Checked on **2026-12-22**, branch `main` at `22e683f`, with arduino-cli 1.6.0, `
 | C11 | Drive log | last 16 drives or floor tests in EEPROM: time (10 s steps), restarts, sonar dropouts, lowest 5V | code | `FloorLog.cpp`, `ENTRY_COUNT` |
 | C12 | Telemetry | 5 lines per second at 115200 baud | code | `TELEMETRY_MS` 200, `SERIAL_BAUD` |
 | C13 | Uno restart voltage | about 2.7 V | measured + datasheet | extended fuse read from this board: `0xFD` (probe sketch, 2026-12-21, not in the repo) = brown-out level 2.7 V typical in the ATmega328P datasheet |
+| C14 | Steering curve on a free road | outer wheel 190 → 210; inner wheel 190 → 100 at about 47 %, held at 100, then 0 from 70 %; never negative | code (computed) | `Robot::drive()` with `CRUISE_SPEED`, `TURN_SPEED`, `MIN_PWM` |
+| C15 | Speed control on D7 | D7 has no hardware PWM; Timer2 interrupts switch it in step with ENB on D3 (Timer2 at about 980 Hz) | code | `Motors.cpp`, `writeEnable()`, `TIMER2_OVF_vect`, `TIMER2_COMPA_vect` |
+| H1 | First version | slow down at 50 cm, stop at 25 cm, back up, look left and right standing still, turn on the spot with one wheel backwards | code | `git show c64dad3:README.md`; `c64dad3:robot-firmware/config.h` (`SLOW_CM` 50, `STOP_CM` 25); `c64dad3:robot-firmware/Robot.cpp` (`setSpeeds(-turnSpeed, turnSpeed)`) |
+
+## Wiring and hardware
+
+| # | Fact | Value | Label | Source |
+|---|---|---|---|---|
+| W1 | Pins | ENA D7, IN1 D6, IN2 D5, ENB D3, IN3 D4, IN4 D2, servo D11, Trig D13, Echo D12 | code | `config.h`, `PIN_*` |
+| W2 | Power path | battery → switch → L298N +12V and the Uno DC jack; L298N 5V+ → a V pin of the shield; servo and sonar powered from the shield | observed | measured pin by pin and checked on photos, 2026-12 |
+| W3 | Parts | Arduino Uno clone (CH340 USB chip), Sensor Shield v5.0, L298N, SG90 servo, HC-SR04, two TT gear motors, 6 × AA holder | observed | the robot and its photos |
+| W4 | D13 is also the L light | the Uno board connects its L LED to D13 | datasheet | Arduino Uno Rev3 schematic |
 
 ## Measured on the robot
 
@@ -58,6 +70,7 @@ Checked on **2026-12-22**, branch `main` at `22e683f`, with arduino-cli 1.6.0, `
 | M5 | Sonar on the bench | 38–39 cm, 10 readings in a row | measured | `d` on 2026-12-22 |
 | M6 | Batteries used for M1 and M4 | 6 × AA, labelled "CARBON BATTERY" (R6P) | observed | photo of the battery holder, 2026-12 |
 | M7 | Earlier floor test (Dec 2–3, older code) | straight drive and quarter turns, 4 runs finished | observed + measured | the floor-test log `l` at the time; the previous README "Status" table |
+| M8 | Driving with the 50° sweep | "they are good", then "it's all good" apart from the restarts | observed | the owner, 2026-12-21 and 2026-12-22 |
 
 ## Not used in the README
 
