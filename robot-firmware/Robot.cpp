@@ -1,6 +1,7 @@
 #include "Robot.h"
 
 #include "FloorLog.h"
+#include "Power.h"
 #include "Settings.h"
 
 namespace {
@@ -31,6 +32,7 @@ constexpr uint8_t FLOOR_STEP_COUNT = sizeof(FLOOR_TEST) / sizeof(FLOOR_TEST[0]);
 // Where the head looks, one after the other, while driving. See Scanner::look().
 const int8_t SWEEP[] PROGMEM = {0, 1, 2, 1, 0, -1, -2, -1};
 
+constexpr uint16_t LOG_EVERY_MS = 10000;  // matches DriveEvent::TEN_SECONDS
 constexpr int16_t SIDE_MARGIN_CM = 15;  // how much more room makes a side better
 
 // 0 = at `start` or further away, 100 = at `full` or closer.
@@ -47,10 +49,22 @@ Robot::Robot(Motors& motors, Sonar& sonar, Scanner& scanner)
 
 void Robot::begin() {
   enter(State::WAIT_START);
-  if (settings.autoFloorTest != 0) testFloor();
+  if (powerIsDriving()) {
+    // The batteries sagged and the Uno restarted. Only switching the battery off
+    // (or an x) ends a drive, so go on without a new start signal.
+    floorLogCount(DriveEvent::RESTART);
+    enter(State::CRUISE);
+  } else if (settings.autoFloorTest != 0) {
+    testFloor();
+  }
 }
 
 void Robot::update() {
+  if (powerIsDriving() && millis() - lastLogMs_ >= LOG_EVERY_MS) {
+    lastLogMs_ = millis();
+    floorLogCount(DriveEvent::TEN_SECONDS);
+  }
+
   switch (state_) {
     case State::WAIT_START: updateWaitStart(); break;
     case State::CRUISE:     updateCruise(); break;
@@ -70,6 +84,7 @@ bool Robot::isIdle() const {
 
 void Robot::emergencyStop() {
   motors_.stop();
+  powerSetDriving(false);
   if (isFloorTest()) floorLogCancelled();
   enter(State::STOPPED);
 }
@@ -77,7 +92,9 @@ void Robot::emergencyStop() {
 bool Robot::start() {
   if (!isIdle()) return false;
   lastTurnMs_ = 0;
+  lastLogMs_ = millis();
   floorLogRecord(FloorProgress::DRIVING);
+  powerSetDriving(true);
   enter(State::CRUISE);
   return true;
 }
@@ -104,7 +121,6 @@ void Robot::enter(State next) {
       break;
     case State::BACKUP:
       motors_.stop();
-      floorLogUpdate();
       break;
     case State::SCAN_LEFT:
       scanner_.lookLeft();
@@ -118,7 +134,6 @@ void Robot::enter(State next) {
     case State::U_TURN:
       lookAhead();  // updateTurn() drives the motors
       clearCount_ = 0;
-      floorLogUpdate();
       break;
     case State::STOPPED:
       sonar_.clear();
@@ -153,6 +168,11 @@ void Robot::updateWaitStart() {
       shakeStep_ = 1;
       scanner_.look(1);
     }
+    return;
+  }
+  if (powerIsDriving()) {
+    Serial.println(F("Sonar answers again: driving on"));
+    enter(State::CRUISE);
     return;
   }
   if (isWaveComplete()) {
@@ -225,7 +245,6 @@ bool Robot::isWaveComplete() {
 // steering is worked out again from everything it has seen. So the robot curves
 // around things, and only turns tightly when the road ahead is blocked.
 void Robot::updateCruise() {
-  floorLogSample();
   int16_t distance;
   if (!scanner_.hasArrived() || !sonar_.update() || stopIfSilent()) return;
   if (!readLook(distance)) return;
@@ -318,12 +337,13 @@ bool Robot::isStuck() {
 }
 
 // Without a sonar every road looks clear, so do not drive at all. In
-// WAIT_START the head shows the fault, and a hand wave works again once the
-// sonar does.
+// WAIT_START the head shows the fault, and the robot drives on by itself as soon
+// as the sonar answers again.
 bool Robot::stopIfSilent() {
   if (!sonar_.isSilent()) return false;
   Serial.println(F("Stopping: sonar does not answer"));
   motors_.stop();
+  floorLogCount(DriveEvent::SONAR_LOST);
   enter(State::WAIT_START);
   return true;
 }
@@ -363,7 +383,6 @@ void Robot::drive() {
 
 // The only place where the robot reverses: it is stuck or touches something.
 void Robot::updateBackup() {
-  floorLogSample();
   const uint32_t elapsed = timeInState();
   if (elapsed < BRAKE_MS) return;  // stand still before reversing
   if (elapsed < BRAKE_MS + static_cast<uint32_t>(settings.backupMs)) {
@@ -402,7 +421,6 @@ void Robot::updateScan() {
 // until the road ahead is free. This does not depend on the floor or on how
 // full the batteries are, as a fixed time would.
 void Robot::updateTurn(uint16_t shortestMs) {
-  floorLogSample();
   const uint32_t elapsed = timeInState();
   if (elapsed >= LONGEST_TURN_MS) {
     Serial.println(F("No way out here: backing up"));
@@ -427,6 +445,7 @@ void Robot::updateTurn(uint16_t shortestMs) {
 // ---------------------------------------------------------------- Tests ------
 
 void Robot::beginTest(Test test) {
+  powerSetDriving(false);
   stateBeforeTest_ = state_;
   test_ = test;
   testStep_ = 0;
@@ -601,7 +620,6 @@ void Robot::beginFloorStep() {
 }
 
 bool Robot::updateFloorTest() {
-  floorLogSample();
   if (millis() - testStepAtMs_ < testDurationMs_ || !scanner_.isSettled()) return false;
   motors_.stop();
   testStep_++;

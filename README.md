@@ -2,17 +2,18 @@
 
 Firmware for a two-wheel robot that drives by itself and avoids obstacles. It runs on an Arduino Uno with an L298N motor driver, an SG90 servo and an HC-SR04 ultrasonic sensor.
 
-While the robot drives, its head sweeps like a radar: 50° to each side, in five directions. The robot slows down when something ahead is closer than 75 cm and curves around it. Below 30 cm it turns on one standing wheel until the road ahead is free. It only drives backwards when it is stuck or almost touching something. After power-up it never moves until it gets a start signal.
+While the robot drives, its head sweeps like a radar: 50° to each side, in five directions. The robot slows down when something ahead is closer than 75 cm and curves around it. Below 30 cm it turns on one standing wheel until the road ahead is free. It only drives backwards when it is stuck or almost touching something. After power-up it never moves until it gets a start signal. Once started, it drives until the battery is switched off.
 
 ## Status
 
 | Check | Result |
 |---|---|
-| Build | No warnings from the project code. 18,502 bytes flash (57%), 519 bytes RAM (25%) |
+| Build | No warnings from the project code. 19,690 bytes flash (61%), 539 bytes RAM (26%) |
 | Sonar, servo and both wheels, on the bench | Working |
 | Floor, on battery: straight drive and 90° turns | Working, checked with slower speeds than the current ones |
 | Floor, on battery: driving by itself | Working with the previous version (30° sweep) |
 | Current version: 50° sweep, no reverse, smoother steering | Checked in a simulated room only: 54 s without getting stuck, 13 light touches. **Not confirmed on the floor yet** |
+| Driving on after a restart or a sonar dropout, with less motor power when the 5 V line drops | Checked on the board with simulated weak batteries. **Not confirmed on the floor yet** |
 
 The sonar cannot see what is right beside the wheels, so the robot can still brush a corner with its side.
 
@@ -89,7 +90,9 @@ arduino-cli upload -p COM5 --fqbn arduino:avr:uno robot-firmware
 2. Hold a flat hand about 5 cm in front of the sonar for 1 to 2 seconds, then take it away. The robot starts driving.
 3. To stop it, lift it up and switch the battery OFF.
 
-If the head shakes "no" every 2 seconds, the sonar does not answer. The robot will not drive until it does.
+If the head shakes "no" every 2 seconds, the sonar does not answer. The robot stands still until it does, and then drives on by itself.
+
+**Weak batteries:** when the 5 V line drops below 4.0 V, the motors get less power. If it still falls below about 2.7 V, the Uno restarts. The robot then drives on by itself with a little less power, **without a new hand wave**. The reset button does the same during a drive, and so does opening the serial port. Only switching the battery off or sending `x` ends a drive.
 
 **Over USB:** send `g` to start and `x` to stop.
 
@@ -109,7 +112,7 @@ After an `x` the robot ignores the hand wave. Only `g`, a reset or a power cycle
 | `c` | Center the servo |
 | `d` | Print 10 sonar readings |
 | `f` | Run the whole floor test. **The robot drives** |
-| `l` | Show the last drives and floor tests, with the lowest 5 V reading of each |
+| `l` | Show the last drives and floor tests: how long, how many restarts and sonar dropouts, and the lowest 5 V reading |
 | `set <name> <value>` | Change a setting, for example `set cruise 170` |
 | `p` | Print all settings |
 | `save` | Keep the settings after power-off |
@@ -118,10 +121,10 @@ After an `x` the robot ignores the hand wave. Only `g`, a reset or a power cycle
 The robot also prints its state five times per second:
 
 ```
-[CRUISE] front=123 L=190 R=190
+[CRUISE] front=123 L=190 R=190 mV=4950
 ```
 
-`front` is the distance ahead in cm (400 means nothing in range). `L` and `R` are the motor speeds, from -255 to 255.
+`front` is the distance ahead in cm (400 means nothing in range). `L` and `R` are the motor speeds, from -255 to 255. `mV` is the 5 V line in millivolts.
 
 On Windows, `robot-firmware/tools/serial.ps1` sends commands, prints the answers and always ends by itself. Opening the port resets the Uno, so every session starts with the boot banner.
 
@@ -182,7 +185,7 @@ Do these in order, and only go on when a step works. For steps 1 to 3 the robot 
 
 | What you see | Likely cause |
 |---|---|
-| The boot banner appears while the motors run | The Uno lost power for a moment. This is a power problem, not a code problem: use fresh alkaline batteries and check the GND and 5 V wires |
+| The boot banner appears while the motors run, or `l` shows restarts | The Uno lost power for a moment. This is a power problem, not a code problem: use fresh alkaline batteries and check the GND and 5 V wires |
 | Nothing happens on the floor | The Uno did not restart, for example because the battery was switched on before USB was unplugged. Switch everything off until the lights are dark, then switch the battery ON |
 | The wheels do not turn, but the head moves | Battery OFF or weak, ENA/ENB jumpers still on, or a loose ENA or ENB wire |
 | Only one wheel turns | Refit that side's wires at the L298N (ENA/IN1/IN2 or ENB/IN3/IN4) |
@@ -199,6 +202,7 @@ The Uno measures its own 5 V line, accurate to about 10%.
 | `config.h` | All pins and defaults |
 | `Robot` | The state machine: `WAIT_START`, `CRUISE`, `BACKUP`, `SCAN_LEFT`, `SCAN_RIGHT`, `TURN`, `U_TURN`, `STOPPED`, `TEST`. Also the radar sweep and the steering |
 | `Motors` | PWM, speed ramp, trim, direction and braking |
+| `Power` | Measures the 5 V line, limits the motor power, and remembers a drive through a restart |
 | `Sonar` | Distance readings and the median filter |
 | `Scanner` | The servo that turns the head |
 | `Console` | Serial commands and telemetry |

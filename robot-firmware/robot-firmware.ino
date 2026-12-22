@@ -3,6 +3,7 @@
 
 #include "Console.h"
 #include "Motors.h"
+#include "Power.h"
 #include "Robot.h"
 #include "Scanner.h"
 #include "Settings.h"
@@ -17,6 +18,7 @@ Console console(robot, motors);
 
 void setup() {
   motors.begin();  // first of all, so the motor pins are LOW as early as possible
+  powerBegin();
   Serial.begin(SERIAL_BAUD);
   console.printBanner(loadSettings());
   sonar.begin();
@@ -27,6 +29,7 @@ void setup() {
 // No delays here: each update() does what is due and returns. The longest pause
 // is a sonar ping with nothing in range (30 ms).
 void loop() {
+  powerUpdate();
   console.update();
   robot.update();
   motors.update();

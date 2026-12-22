@@ -1,5 +1,6 @@
 #include "Motors.h"
 
+#include "Power.h"
 #include "Settings.h"
 #include "config.h"
 
@@ -121,8 +122,9 @@ void Motors::apply(Side& side, int16_t trimPercent, bool inverted) {
 
   // Trim first, then the deadband: below minPwm the motor only hums and stalls.
   const int32_t trimmed = static_cast<int32_t>(abs(side.current)) * (100 + trimPercent) / 100;
-  const int16_t pwm = static_cast<int16_t>(
+  const int16_t wanted = static_cast<int16_t>(
       constrain(trimmed, static_cast<int32_t>(settings.minPwm), 255L));
+  const int16_t pwm = min(wanted, powerLimit());  // less when the batteries sag
   const int16_t output = side.current > 0 ? pwm : -pwm;
   if (output == side.output) return;
 

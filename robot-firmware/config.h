@@ -61,6 +61,13 @@ constexpr int16_t MIN_PWM      = 100;  // (set: minpwm) TT motors stall below ab
 constexpr int16_t RAMP_MS      = 400;  // (set: rampms) time to ramp from 0 to 255
 constexpr uint8_t RAMP_TICK_MS = 10;   // how often the ramp takes a step
 
+// ------------------------------------------------------- Battery sagging ----
+// The Uno restarts below about 2.7 V, and the HC-SR04 gets unreliable long before.
+constexpr uint16_t POWER_LOW_MV = 4000;      // 5V line below this: give the motors less power
+constexpr int16_t POWER_MIN_PWM = 110;       // ...but never less than this
+constexpr uint8_t POWER_RAISE_MS = 40;       // give back one PWM step every 40 ms
+constexpr int16_t POWER_RESTART_STEP = 35;   // after a restart: this much less for the rest of the drive
+
 // --------------------------------------------------------------- Servo ------
 // Scan angles are measured from "straight ahead". On this robot a positive angle
 // turns the head to the left, so right is negative. If the sonar looks right
