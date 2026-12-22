@@ -45,6 +45,7 @@ Checked on **2026-12-22**, branch `main` at `22e683f`, with arduino-cli 1.6.0, `
 | C10 | Watchdog | restarts the Uno if the program hangs for 1 s | code | `Power.cpp`, `wdt_enable(WDTO_1S)` |
 | C11 | Drive log | last 16 drives or floor tests in EEPROM: time (10 s steps), restarts, sonar dropouts, lowest 5V; the time count survives restarts (since `e775595`) | code | `FloorLog.cpp`, `ENTRY_COUNT` |
 | C12 | Telemetry | 5 lines per second at 115200 baud | code | `TELEMETRY_MS` 200, `SERIAL_BAUD` |
+| C19 | "Nothing in range" in the telemetry | `front=400` | code | `config.h`, `SONAR_FAR_CM` 400 |
 | C13 | Uno restart voltage | about 2.7 V | measured + datasheet | extended fuse read from this board: `0xFD` (probe sketch, 2026-12-21, not in the repo) = brown-out level 2.7 V typical in the ATmega328P datasheet |
 | C14 | Steering curve on a free road | outer wheel 190 → 210; inner wheel 190 → 100 at about 47 %, held at 100, then 0 from 70 %; never negative | code (computed) | `Robot::drive()` with `CRUISE_SPEED`, `TURN_SPEED`, `MIN_PWM` |
 | C15 | Speed control on D7 | D7 has no hardware PWM; Timer2 interrupts switch it in step with ENB on D3 (Timer2 at about 980 Hz) | code | `Motors.cpp`, `writeEnable()`, `TIMER2_OVF_vect`, `TIMER2_COMPA_vect` |
