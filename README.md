@@ -259,7 +259,7 @@ Everything measured on this page ran on the real robot. Nothing on this page is 
 
 ```
 .
-├── robot-firmware/   # the Arduino sketch: config.h, Robot, Motors, Sonar, Scanner, Power, Console, Settings, FloorLog
+├── robot-firmware/   # the Arduino sketch; every pin and setting is in config.h
 │   └── tools/        # serial.ps1 (a serial session that always ends), blocktest/ (power test on a block)
 ├── docs/             # overview.md (the technical details), readme-facts.md (the sources)
 ├── assets/readme/    # the images on this page
