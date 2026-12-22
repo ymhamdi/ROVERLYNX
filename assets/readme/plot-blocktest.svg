@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 350" width="800" height="350" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Block test results with carbon AA batteries: no restarts with nothing moving or the head alone, 2 restarts with the wheels alone, 28 with wheels and head together, the last part not reached</title>
+  <rect x="1" y="1" width="798" height="348" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <text x="28" y="40" font-size="20" font-weight="700" fill="#1f2328">Block test: what makes the Uno restart</text>
+  <text x="28" y="62" font-size="13" fill="#57606a">Measured on the robot, wheels in the air, 6 carbon AA batteries · 22 Dec 2026</text>
+  <g font-size="12" fill="#57606a" font-weight="700"><text x="28" y="92">part</text><text x="300" y="92">restarts</text><text x="680" y="92">lowest 5 V</text></g>
+  <g font-size="14" fill="#1f2328">
+    <text x="28" y="125">1 · nothing moves</text><text x="300" y="125">0</text><text x="680" y="125">4.95 V</text>
+    <text x="28" y="165">2 · head sweeps</text><text x="300" y="165">0</text><text x="680" y="165">4.15 V</text>
+    <text x="28" y="205">3 · wheels, steady</text><rect x="300" y="190" width="20" height="20" rx="3" fill="#bc4c00"/><text x="328" y="205">2</text><text x="680" y="205" fill="#cf222e" font-weight="700">2.75 V</text>
+    <text x="28" y="245">4 · wheels steer + head</text><rect x="300" y="230" width="280" height="20" rx="3" fill="#cf222e"/><text x="588" y="245" font-weight="700">28</text><text x="680" y="245" fill="#cf222e" font-weight="700">2.75 V</text>
+    <text x="28" y="285">5 · hard starts</text><text x="300" y="285" fill="#57606a">not reached: switched off during part 4</text><text x="680" y="285" fill="#57606a">–</text>
+  </g>
+  <text x="28" y="330" font-size="12" fill="#57606a">Source: robot-firmware/tools/blocktest, raw output in docs/readme-facts.md (M4). One run.</text>
+</svg>

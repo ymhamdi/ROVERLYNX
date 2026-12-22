@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 490" width="800" height="490" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Where the head looks while driving: ahead, 25 and 50 degrees to each side, with the distances that make the robot slow down, steer or turn</title>
+  <rect x="1" y="1" width="798" height="488" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <text x="28" y="40" font-size="20" font-weight="700" fill="#1f2328">Where the head looks while driving</text>
+  <text x="28" y="62" font-size="13" fill="#57606a">5 directions, one after the other: ahead · half left · left · half left · ahead · half right · right · half right</text>
+  <g stroke="#8c959f" stroke-width="2" stroke-dasharray="6 5">
+    <line x1="400" y1="400" x2="400" y2="115"/>
+    <line x1="400" y1="400" x2="298.6" y2="182.5"/><line x1="400" y1="400" x2="501.4" y2="182.5"/>
+    <line x1="400" y1="400" x2="273.6" y2="293.9"/><line x1="400" y1="400" x2="526.4" y2="293.9"/>
+  </g>
+  <g fill="#bc4c00"><circle cx="400" cy="175" r="7"/><circle cx="323.9" cy="236.9" r="7"/><circle cx="476.1" cy="236.9" r="7"/><circle cx="319.6" cy="332.5" r="7"/><circle cx="480.4" cy="332.5" r="7"/></g>
+  <g fill="#cf222e"><circle cx="400" cy="310" r="7"/><circle cx="364.5" cy="323.9" r="7"/><circle cx="435.5" cy="323.9" r="7"/><circle cx="358.6" cy="365.3" r="7"/><circle cx="441.4" cy="365.3" r="7"/></g>
+  <g font-size="14" fill="#1f2328">
+    <text x="400" y="88" text-anchor="middle" font-weight="700">ahead</text>
+    <text x="400" y="106" text-anchor="middle">slow down from 75 cm · tight turn at 30 cm</text>
+    <text x="290" y="176" text-anchor="end" font-weight="700">half left · 25°</text>
+    <text x="290" y="194" text-anchor="end">steer from 60 cm · hard at 28 cm</text>
+    <text x="510" y="176" font-weight="700">half right · 25°</text>
+    <text x="510" y="194">steer from 60 cm · hard at 28 cm</text>
+    <text x="264" y="288" text-anchor="end" font-weight="700">left · 50°</text>
+    <text x="264" y="306" text-anchor="end">steer from 35 cm · hard at 18 cm</text>
+    <text x="536" y="288" font-weight="700">right · 50°</text>
+    <text x="536" y="306">steer from 35 cm · hard at 18 cm</text>
+  </g>
+  <rect x="365" y="420" width="10" height="28" rx="3" fill="#24292f"/><rect x="425" y="420" width="10" height="28" rx="3" fill="#24292f"/>
+  <rect x="375" y="402" width="50" height="62" rx="9" fill="#f6f8fa" stroke="#57606a" stroke-width="2"/>
+  <circle cx="400" cy="400" r="10" fill="#0969da"/>
+  <text x="400" y="482" text-anchor="middle" font-size="12" fill="#57606a">robot, seen from above</text>
+  <g font-size="13" fill="#1f2328">
+    <circle cx="610" cy="390" r="7" fill="#bc4c00"/><text x="624" y="395">slow down / start steering</text>
+    <circle cx="610" cy="414" r="7" fill="#cf222e"/><text x="624" y="419">steer hard / tight turn</text>
+    <text x="603" y="450" font-size="12" fill="#57606a">Distances to scale (3 px = 1 cm).</text>
+    <text x="603" y="467" font-size="12" fill="#57606a">Values: robot-firmware/config.h</text>
+  </g>
+</svg>

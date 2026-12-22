@@ -1,243 +1,269 @@
+<div align="center">
+
 # ROVERLYNX
 
-Firmware for a two-wheel robot that drives by itself and avoids obstacles. It runs on an Arduino Uno with an L298N motor driver, an SG90 servo and an HC-SR04 ultrasonic sensor.
+### It looks around. It keeps rolling.
 
-While the robot drives, its head sweeps like a radar: 50° to each side, in five directions. The robot slows down when something ahead is closer than 75 cm and curves around it. Below 30 cm it turns on one standing wheel until the road ahead is free. It only drives backwards when it is stuck or almost touching something. After power-up it never moves until it gets a start signal. Once started, it drives until the battery is switched off.
+A two-wheel robot on an Arduino Uno. Its sonar head sweeps 50° to each side while it drives. It curves around what it sees, and it backs up only when it is stuck. When weak batteries make the Uno restart, it remembers the drive and keeps going.
 
-## Status
+[Quick start](#quick-start) · [Try it in 5 minutes](#try-it-in-5-minutes) · [Technical overview](docs/overview.md) · [Facts and sources](docs/readme-facts.md) · [Credits](#credits-and-ai-use)
 
-| Check | Result |
+</div>
+
+<p align="center"><img src="assets/readme/hero.jpg" width="480" alt="The ROVERLYNX robot on a desk: a round wooden chassis with two yellow wheels, a 6 × AA battery holder at the back, an Arduino Uno with a sensor shield in the middle, the L298N motor driver, and the HC-SR04 sonar on a servo at the front"></p>
+
+<div align="center">
+
+**±50°** radar sweep in **5** directions · **0** `delay()` calls · **24** settings you can change live · **61 %** flash, **26 %** RAM on an Uno · drove on through **11** restarts in one minute¹
+
+<sub>¹ Measured on the floor on 22 Dec 2026, with carbon AA batteries. Those batteries caused the restarts (§03, §04). Every number on this page has a source in <a href="docs/readme-facts.md">docs/readme-facts.md</a>.</sub>
+
+</div>
+
+---
+
+## 40 seconds. Then nothing.
+
+The robot rolls across the floor. Its head sweeps left and right, and it curves away from what it sees. Then, after about 40 seconds, it stops dead. The wheels are fine. The code builds.
+
+### Now imagine finding out why.
+
+- **There is no screen on the floor**, and no USB cable: the robot runs on batteries.
+- **The batteries sag** every time a motor starts. Below about **2.7 V** the Uno restarts, and it forgets that it was driving.
+- **The sonar sees ahead, not beside the wheels.**
+- **The kit is wired its own way.** The left motor's speed pin sits on D7, which has no PWM.
+
+**ROVERLYNX looks around while it drives, logs every drive in EEPROM, and drives on after a restart until you switch it off.**
+
+This is what the robot wrote down over its next four drives, after the fix in §03:
+
+```
+Last drives and floor tests, oldest first:
+- drove by itself for 20 s or a bit more, restarts 1, sonar lost 0, lowest 5V line 2.78 V
+- drove by itself for 40 s or a bit more, restarts 3, sonar lost 0, lowest 5V line 2.75 V
+- drove by itself for 10 s or a bit more, restarts 20, sonar lost 0, lowest 5V line 2.75 V
+- drove by itself for 60 s or a bit more, restarts 11, sonar lost 0, lowest 5V line 2.75 V
+```
+
+<sub>Raw output of `l`, 22 Dec 2026. The third drive lasted longer than 10 s: before the fix in §04, each restart lost up to 10 s of the count.</sub>
+
+---
+
+## 01 · Look around. Keep rolling.
+
+<p align="center"><img src="assets/readme/diagram-sweep.svg" width="100%" alt="Top view of the robot with five look directions: ahead, 25 degrees and 50 degrees to each side. Ahead it slows down from 75 cm and turns tightly at 30 cm; at 25 degrees it steers from 60 cm, hard at 28 cm; at 50 degrees it steers from 35 cm, hard at 18 cm"></p>
+
+- **The head never stops.** It looks ahead, half left, left, half left, ahead, half right, right, half right, and starts again.
+- **Every look updates the steering.** Each near thing pushes the robot away from it, harder when it is closer.
+- **It keeps its side.** It changes the side it goes around something only if the other side has more than **15 cm** more room, so it does not swing left and right.
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="assets/readme/diagram-before-stop-look.svg" alt="Before: drive straight with the head fixed, stop at 25 cm, back up every time, look left and right standing still, turn on the spot with one wheel backwards"><br><b>Before</b><br><sub>The first version (commit <code>c64dad3</code>): stop, back up, look, turn.</sub></td>
+<td width="50%" align="center"><img src="assets/readme/diagram-after-radar.svg" alt="Now: drive while the head sweeps plus or minus 50 degrees, slow down and curve away from 75 cm, turn on one standing wheel at 30 cm, roll on when 50 cm is free, back up only when stuck"><br><b>Now</b><br><sub>Look while driving, curve away, keep rolling.</sub></td>
+</tr>
+</table>
+
+---
+
+## 02 · Curve first. Reverse last.
+
+<p align="center"><img src="assets/readme/diagram-steering.svg" width="100%" alt="Chart of wheel speed against steering strength: the outer wheel rises from 190 to 210, the inner wheel falls from 190 to 100, is held at 100, and stands still from 70 percent; it never goes below zero"></p>
+
+While it drives, **no wheel ever runs backwards**. To steer, the inner wheel slows down, down to standing still. At 30 cm it turns on that standing wheel until it reads **50 cm free twice in a row**.
+
+| Situation | What the robot does |
 |---|---|
-| Build | No warnings from the project code. 19,802 bytes flash (61%), 545 bytes RAM (26%) |
-| Sonar, servo and both wheels, on the bench | Working |
-| Floor, on battery: straight drive and 90° turns | Working, checked with slower speeds than the current ones |
-| Floor, on battery: driving by itself | Working with the previous version (30° sweep) |
-| Current version: 50° sweep, no reverse, smoother steering | Checked in a simulated room only: 54 s without getting stuck, 13 light touches. **Not confirmed on the floor yet** |
-| Driving on after a restart or a sonar dropout, with less motor power when the 5 V line drops | Checked on the board with simulated weak batteries. **Not confirmed on the floor yet** |
-| Power test on a block, carbon AA batteries | Head alone: no restarts. Wheels alone: 2 restarts. Wheels and head together: 28. The batteries cannot supply the motors |
+| Something ahead within 75 cm | slows down from 190 to 145 and curves away |
+| Something ahead within 30 cm | turns on one standing wheel, pushing harder (up to 255) the longer it takes |
+| Something at the side within 35 cm (18 cm: hard) | steers away from it |
+| Front distance unchanged for 2.5 s, or under 8 cm twice | **backs up**, looks left and right, then turns |
+| A tight turn longer than 4 s | **backs up**: no way out here |
+| Both sides closer than 35 cm after backing up | turns around |
 
-The sonar cannot see what is right beside the wheels, so the robot can still brush a corner with its side.
+```mermaid
+flowchart TD
+  W["WAIT_START<br/>motors off"] -->|"g or hand wave"| C["CRUISE<br/>head sweeps, robot curves"]
+  C -->|"ahead under 30 cm"| T["TURN<br/>on one standing wheel"]
+  T -->|"50 cm free, twice"| C
+  C -->|"stuck 2.5 s, or under 8 cm"| B["BACKUP<br/>the only reverse"]
+  T -->|"longer than 4 s"| B
+  B --> SL["SCAN_LEFT"] --> SR["SCAN_RIGHT"]
+  SR -->|"one side open"| T
+  SR -->|"both sides under 35 cm"| U["U_TURN"]
+  U -->|"50 cm free, twice"| C
+  C -->|"sonar silent"| W
+  W -.->|"restart during a drive (after 2 s),<br/>or the sonar answers again"| C
+  X["any state"] -->|"x"| S["STOPPED"]
+  S -->|"g"| C
+```
 
-## Wiring
+<sub>The state machine in <a href="robot-firmware/Robot.h"><code>Robot.h</code></a>. A ninth state, <code>TEST</code>, runs the test commands.</sub>
 
-Everything goes through an Arduino Sensor Shield v5.0 that sits on the Uno.
+---
 
-### Signals
+## 03 · Batteries sag. It drives on.
 
-| Part | Module pin | Uno pin | Wire on this robot |
-|---|---|---|---|
-| L298N, left motor | ENA | D7 | white |
-| | IN1 | D6 | grey |
-| | IN2 | D5 | brown |
-| L298N, right motor | ENB | D3 | purple |
-| | IN3 | D4 | orange |
-| | IN4 | D2 | blue |
-| SG90 servo | Signal | D11 | the servo's own cable |
-| HC-SR04 | Trig | D13 | orange |
-| | Echo | D12 | |
+<p align="center"><img src="assets/readme/diagram-power.svg" width="100%" alt="The Uno's 5 V line: full power above 4.0 V, the motor limit drops between 4.0 and 2.7 V but never below PWM 110, the Uno restarts below 2.7 V. After a restart during a drive: a note in RAM, a 2 second rest, then the drive goes on with 35 PWM less. Measured: 4.95 V with nothing moving, 4.15 V with the head only, 2.75 V with the wheels"></p>
 
-- Remove the jumpers on ENA and ENB, otherwise the speed control does nothing.
-- D7 has no PWM hardware, so `Motors.cpp` makes the PWM for ENA with Timer2. ENB must stay on D3, which belongs to the same timer.
-- The servo library uses Timer1, so PWM does not work on D9 and D10.
-- D13 is also the L light of the Uno, so the code must not use `LED_BUILTIN`.
+| | Before (commit `f21cd9b`) | Now |
+|---|---|---|
+| The Uno restarts during a drive | waits for a new hand wave: the robot "stops moving completely" | rests **2 s**, then drives on with **35** PWM less |
+| The 5 V line drops below 4.0 V | nothing | the motor limit drops, never below PWM **110** |
+| The program hangs | stays hung | the watchdog restarts the Uno after **1 s** |
+| The sonar stops answering | waits for a new hand wave | stops, then drives on when the sonar answers again |
 
-### Power
+**On the floor:** in four drives with carbon AA batteries, the robot drove on through **1, 3, 20 and 11** restarts. Its owner saw it "kept moving with little pauses". The 5 V line still fell to **2.75 V**: the code works around weak batteries, but it does not fix them.
 
-| From | To |
+The note survives a restart because it sits in a part of RAM that the start-up code does not clear ([`Power.cpp`](robot-firmware/Power.cpp)). Switching the battery off clears it, so a normal power-up still waits for the start signal.
+
+---
+
+## 04 · No screen on the floor. A log in EEPROM.
+
+Plug USB in after a drive and send `l`. The robot prints its last **16** drives: how long, how many restarts, how many sonar dropouts, and the lowest 5 V reading. The time count survives restarts too.
+
+When the log showed restarts, a second tool found the cause. The **block test** ([`tools/blocktest`](robot-firmware/tools/blocktest/blocktest.ino)) runs on a block, with the wheels in the air. It runs the head and the wheels separately, and logs the restarts in each part:
+
+<p align="center"><img src="assets/readme/plot-blocktest.svg" width="100%" alt="Block test with carbon AA batteries: nothing moves, 0 restarts, 4.95 V; head sweeps, 0, 4.15 V; wheels steady, 2 restarts, 2.75 V; wheels steering with the head, 28 restarts, 2.75 V; hard starts, not reached"></p>
+
+**The head is not the problem. The batteries are.** Even wheels spinning freely in the air made the Uno restart. How to run the test: [docs/overview.md](docs/overview.md#power-test-on-a-block).
+
+---
+
+## 05 · Wired as it is.
+
+<p align="center"><img src="assets/readme/diagram-wiring.svg" width="100%" alt="Wiring: the 6 × AA battery goes through a switch to the L298N +12V and to the Uno's DC jack. Six wires from the Uno to the L298N: ENA D7, IN1 D6, IN2 D5, ENB D3, IN3 D4, IN4 D2. The L298N 5V+ goes to a V pin of the shield. The servo on D11 and the sonar on D13 and D12 take power from the shield"></p>
+
+- **The code follows the wiring.** Every pin is in one file, [`config.h`](robot-firmware/config.h).
+- **D7 has no PWM hardware**, so [`Motors.cpp`](robot-firmware/Motors.cpp) makes its PWM with Timer2 interrupts, in step with ENB on D3. Both wheels get the same kind of signal.
+
+| Situation | USB | Battery |
+|---|---|---|
+| Upload, bench tests | plugged in | **OFF** |
+| Drive on the floor | **unplugged** | ON |
+
+**Never have USB and the battery on together.** The L298N's 5V+ wire joins the two supplies. Every pin with its wire colour: [docs/overview.md](docs/overview.md#wiring).
+
+---
+
+## 06 · Tune it live.
+
+**17** serial commands and **24** settings, at 115200 baud. The robot prints its state **5** times per second. This is what it says when you plug it in:
+
+```
+=== ROBOT BOOT ===
+Built Dec 22 2026 11:54:35
+If this appears while driving, the Uno reset: power problem
+Settings: config.h (nothing saved in EEPROM)
+Waiting for g or a hand wave. h = help
+[STOPPED] front=400 L=0 R=0 mV=4913
+```
+
+<sub>`front`: distance ahead in cm (400 = nothing in range). `L`, `R`: motor PWM from -255 to 255. `mV`: the 5 V line.</sub>
+
+| Command | What it does |
 |---|---|
-| Battery holder + (6 × AA = 9 V) | Switch, then the L298N +12V and the DC jack of the Uno |
-| Battery holder − | L298N GND and the DC jack of the Uno |
-| L298N +5V (yellow wire) | A V pin on the shield |
-| Shield V and G pins | Servo and HC-SR04 |
+| `g` · `x` | start · emergency stop, works at any time |
+| `d` | 10 sonar readings |
+| `s` · `c` | sweep the head · center it |
+| `l` | the drive log |
+| `p` · `set <name> <value>` · `save` | list the settings · change one · keep them after power-off |
 
-- Leave the SEL jumper on the shield in place and the shield's + screw terminal empty.
-- Use **alkaline** AA batteries (LR6). Carbon batteries (R6P) are too weak for the motors: with them the 5 V line fell to 2.9 V during one drive.
+<details>
+<summary><b>All commands and all 24 settings</b></summary>
 
-> **Never have USB and the battery on together while the yellow L298N +5V wire is in.** That would connect two 5 V supplies to each other.
->
-> | Situation | USB | Battery | Yellow wire |
-> |---|---|---|---|
-> | Upload, or test without motors | plugged in | OFF | in or out |
-> | Test the motors with USB | plugged in | ON | **out** |
-> | Drive on the floor | **unplugged** | ON | in |
+See [docs/overview.md](docs/overview.md#serial-commands): the motor tests (`tl`, `tr`, `tb`, `rl`, `rr`, `ru`), the floor test (`f`), and every setting with its value, range and meaning.
 
-## Build and upload
+</details>
 
-You need [arduino-cli](https://arduino.github.io/arduino-cli/). Run these commands from the top folder of this repo:
+---
 
-```sh
-# once
+## Quick start
+
+Windows 11, [arduino-cli](https://arduino.github.io/arduino-cli/) 1.6.0, the robot connected by USB with the **battery OFF**.
+
+```powershell
+git clone https://github.com/ymhamdi/ROVERLYNX.git
+cd ROVERLYNX
 arduino-cli core update-index
 arduino-cli core install arduino:avr
 arduino-cli lib install Servo
-
-# find the port of the Uno, COM5 in the examples below
 arduino-cli board list
-
-# build, then upload
 arduino-cli compile --fqbn arduino:avr:uno --warnings all robot-firmware
 arduino-cli upload -p COM5 --fqbn arduino:avr:uno robot-firmware
 ```
 
-- Built with arduino-cli 1.6.0, `arduino:avr` 1.8.8 and Servo 1.3.0.
-- With `--warnings all` you will see four "unused parameter" warnings. They come from Arduino's own `new.cpp`.
-- If the port is busy, close the Arduino IDE serial monitor.
+Use the port that `board list` shows instead of `COM5`. The build prints four "unused parameter" warnings from Arduino's own `new.cpp`, none from this project. If the port is busy, close the Arduino IDE serial monitor.
 
-## Start and stop
+### Try it in 5 minutes
 
-**On the floor:**
-
-1. Unplug USB, switch the battery ON and keep clear of the sonar for 3 seconds. The robot stays still.
-2. Hold a flat hand about 5 cm in front of the sonar for 1 to 2 seconds, then take it away. The robot starts driving.
-3. To stop it, lift it up and switch the battery OFF.
-
-If the head shakes "no" every 2 seconds, the sonar does not answer. The robot stands still until it does, and then drives on by itself.
-
-**Weak batteries:** when the 5 V line drops below 4.0 V, the motors get less power. If it still falls below about 2.7 V, the Uno restarts. The robot then rests for 2 seconds, so the batteries can recover, and drives on by itself with a little less power, **without a new hand wave**. The reset button does the same during a drive, and so does opening the serial port. Only switching the battery off or sending `x` ends a drive.
-
-**Over USB:** send `g` to start and `x` to stop.
-
-After an `x` the robot ignores the hand wave. Only `g`, a reset or a power cycle gets it going again.
-
-## Serial commands
-
-115200 baud, one command per line.
-
-| Command | What it does |
-|---|---|
-| `g` | Start driving |
-| `x` | Emergency stop. Works at any time, even in the middle of a line |
-| `tl` `tr` `tb` | Run the left, right or both motors forward for `testms` |
-| `rl` `rr` `ru` | One turn on the spot: left, right or U-turn |
-| `s` | Sweep the servo: left, right, center |
-| `c` | Center the servo |
-| `d` | Print 10 sonar readings |
-| `f` | Run the whole floor test. **The robot drives** |
-| `l` | Show the last drives and floor tests: how long, how many restarts and sonar dropouts, and the lowest 5 V reading |
-| `set <name> <value>` | Change a setting, for example `set cruise 170` |
-| `p` | Print all settings |
-| `save` | Keep the settings after power-off |
-| `h` | Help |
-
-The robot also prints its state five times per second:
-
-```
-[CRUISE] front=123 L=190 R=190 mV=4950
-```
-
-`front` is the distance ahead in cm (400 means nothing in range). `L` and `R` are the motor speeds, from -255 to 255. `mV` is the 5 V line in millivolts.
-
-On Windows, `robot-firmware/tools/serial.ps1` sends commands, prints the answers and always ends by itself. Opening the port resets the Uno, so every session starts with the boot banner.
+`serial.ps1` opens the port, sends commands, prints the answers and **always closes by itself**. Opening the port restarts the Uno, so each step starts with the boot banner.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File robot-firmware\tools\serial.ps1 -Port COM5 -Send "x; d" -Seconds 5
+$serial = "robot-firmware\tools\serial.ps1"
+powershell -ExecutionPolicy Bypass -File $serial -Port COM5 -Send "d" -Seconds 5
 ```
 
-## Settings
+1. **`d`, battery OFF.** Move your hand in front of the sonar. The 10 distances follow it.
+2. **`-Send "s"`.** The head looks left, right, then ahead. It turns 50° each way.
+3. **`-Send "p"`.** The 24 settings, each with its range.
+4. **On the floor.** Unplug USB, switch the battery ON, wait 3 s. Hold your hand closer than 10 cm to the sonar for about a second, then take it away. Watch the head sweep while the robot curves around things. Switch the battery off to stop it.
+5. **`-Send "x; l"`, battery OFF.** The last line is your drive: its time, its restarts and its lowest 5 V reading.
 
-These values are in use on the robot. They are also the defaults in [config.h](robot-firmware/config.h).
+---
 
-| Name | Value | Meaning |
-|---|---|---|
-| `cruise` | 190 | Speed on a free road (PWM, 0 to 255) |
-| `slow` | 145 | Speed at `stopcm`. Between `slowcm` and `stopcm` the speed changes gradually |
-| `back` | 180 | Speed when backing up |
-| `turn` | 210 | Speed of the outer wheel in a tight turn. Rises to 255 if the turn takes long |
-| `slowcm` | 75 | Start slowing down and curving away below this distance |
-| `stopcm` | 30 | Turn tightly below this distance |
-| `sidecm` | 35 | Steer away from a side closer than this. If both sides are, it is a dead end |
-| `edgecm` | 18 | Steer away as hard as possible from a side closer than this |
-| `backms` | 400 | How long to back up |
-| `turnms` | 450 | Length of `rl`, `rr` and the turns in the floor test. **Not checked at the current `turn` speed** |
-| `uturnms` | 900 | Length of `ru`, and the shortest turn out of a dead end. **Not checked on the floor** |
-| `testms` | 1000 | Length of `tl`, `tr`, `tb` and the straight part of the floor test |
-| `invl` | 0 | Set to 1 if the left wheel runs backwards |
-| `invr` | 0 | Set to 1 if the right wheel runs backwards |
-| `ltrim` | 0 | Percent. -5 makes the left side 5% slower |
-| `rtrim` | 0 | Percent. -5 makes the right side 5% slower |
-| `minpwm` | 100 | Lowest speed at which the motors still turn |
-| `rampms` | 400 | Time to speed up from 0 to 255 |
-| `center` | -25 | Servo correction that makes the head look straight ahead |
-| `ldeg` | 50 | How far the head turns to the left |
-| `rdeg` | -50 | How far the head turns to the right |
-| `settle` | 300 | Wait after a large servo move |
-| `wave` | 0 | What the hand wave starts: 0 = drive, 1 = straight, 2 = turn left, 3 = turn right, 4 = U-turn |
-| `auto` | 0 | 1 = run the floor test by itself after every power-up |
+## Labelled honestly
 
-`save` writes the settings to the Uno's EEPROM. If you change a default in `config.h` and upload, the values in `config.h` are used again and the saved ones are ignored.
-
-## Hardware checklist
-
-Do these in order, and only go on when a step works. For steps 1 to 3 the robot stands on a block with its wheels in the air.
-
-1. **Board and sonar.** USB in, battery OFF. The boot banner appears. Send `d` and move your hand in front of the sonar: the distance must follow it.
-2. **Servo.** Same setup. Send `s`, then `c`. The head must look left, right and then straight ahead, and turn freely all the way. Correct it with `set center <value>`. Do not force the head by hand.
-3. **Motors.** Send `set wave 1` and `save`. Unplug USB, switch the battery ON and give the start signal by hand. Both wheels must turn forward for 1 second. Battery OFF, plug USB in, and use `set invl 1` or `set invr 1` for a wheel that runs backwards. Then send `set wave 0` and `save`.
-4. **Floor test.** This works without a USB cable:
-   1. Send `set auto 1`, `set testms 2000` and `save`.
-   2. Battery OFF, unplug USB and check that every light on the Uno goes dark.
-   3. Put the robot on the floor with 1.5 m free in front, and switch the battery ON. The head looks around. About 10 seconds after power-up **the robot drives**.
-   4. It drives straight for 2 seconds, then turns left once and right once. Correct a curve with `ltrim` or `rtrim`, and the size of the turns with `turnms`.
-   5. Battery OFF, plug USB in and send `x` at once, because the test starts again. Then send `l` to see how far it got.
-   6. When you are happy, send `set auto 0`, `set testms 1000` and `save`.
-5. **Full run.** Start the robot with the hand wave and let it meet a wall, a box and a dead end. Afterwards, `l` shows how low the 5 V line fell.
-
-## Troubleshooting
-
-| What you see | Likely cause |
+| What you see | What it really is |
 |---|---|
-| The boot banner appears while the motors run, or `l` shows restarts | The Uno lost power for a moment. This is a power problem, not a code problem: use fresh alkaline batteries and check the GND and 5 V wires. The power test on a block shows the cause |
-| Nothing happens on the floor | The Uno did not restart, for example because the battery was switched on before USB was unplugged. Switch everything off until the lights are dark, then switch the battery ON |
-| The wheels do not turn, but the head moves | Battery OFF or weak, ENA/ENB jumpers still on, or a loose ENA or ENB wire |
-| Only one wheel turns | Refit that side's wires at the L298N (ENA/IN1/IN2 or ENB/IN3/IN4) |
-| The head shakes "no", or `sonar does not answer` | Check the Trig, Echo, V and G wires of the HC-SR04. On this robot it was a loose wire |
-| `Stuck: backing up` again and again | The wheels slip or the batteries are weak, or something is blocking the robot below or beside the sonar |
+| The photo | the real robot, December 2026 |
+| Diagrams in §01, §02, §03, §05 | drawn for this page from the values in `config.h` and the code. The steering chart is **computed** from `Robot::drive()`, not measured |
+| Floor drives: restarts, 2.75 V | **measured** by the robot's own firmware and read with `l`. The 5 V reading is accurate to about ±10 % |
+| Block test | **measured** once, carbon AA batteries, wheels in the air |
+| "stops moving completely", "kept moving with little pauses" | **observed** by the owner, with no log |
+| Simulation | **none on this page.** A simulator was used during development, but it is not in this repo, so its results are left out |
 
-The Uno measures its own 5 V line, accurate to about 10%.
+Everything measured on this page ran on the real robot. Nothing on this page is simulated or made up.
 
-## Power test on a block
+## Limits
 
-If `l` shows restarts, this test shows what causes them. It runs the head and the wheels separately, and for each part it logs the restarts and the lowest 5 V reading. A restart does not end the test.
+- **Carbon AA batteries cannot run the motors.** They make the Uno restart even with the wheels in the air. Alkaline, NiMH or Li-ion cells should fix this, but **that is not tested yet**.
+- **No automated tests.** The checks are the build, the robot's test commands and the block test.
+- **The sonar cannot see beside the wheels**, so a box corner can still brush the robot's side.
+- **During a drive, the reset button or opening the serial port also makes it drive on.** A very short battery off and on may too (not tested).
+- **Not checked at the current turn speed:** the turn times of `rl`, `rr` and `ru`, and the U-turn on the floor.
 
-1. USB in, battery OFF. Upload the test:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File robot-firmware\tools\blocktest\upload.ps1 -Port COM5
-   ```
-2. Send `a` to arm it.
-3. Unplug USB and put the robot on a block with both wheels in the air. Switch the battery ON and give the start signal by hand. The head looks left, right and ahead, and the test runs for about 2½ minutes:
+---
 
-   | Part | Time | What moves |
-   |---|---|---|
-   | 1 | 10 s | Nothing |
-   | 2 | 30 s | The head sweeps |
-   | 3 | 30 s | Both wheels, steadily |
-   | 4 | 30 s | The wheels steer while the head sweeps, like driving |
-   | 5 | 20 s | The wheels start at full power, again and again |
+## Credits and AI use
 
-4. When the head shakes three times, it has finished. Battery OFF, USB in, send `r` for the results.
-5. Upload the robot program again.
+- **Built on:** the Arduino AVR core 1.8.8 (with its EEPROM library), the Servo library 1.3.0, and [arduino-cli](https://arduino.github.io/arduino-cli/) 1.6.0.
+- **Hardware:** generic kit parts: an Arduino Uno clone, a Sensor Shield v5.0, an L298N, an SG90 servo, an HC-SR04 sonar and two TT gear motors.
+- **AI use:** the firmware, the tools, the diagrams and this README were written with **Claude Code** (Anthropic), and tested by the team on the real robot. Every number was checked against the code or a log: [docs/readme-facts.md](docs/readme-facts.md).
+- Not affiliated with or endorsed by Arduino.
 
-With good batteries, no part should show a restart.
+## Team
 
-## Code
+**Youssef Mhamdi** · **Anis Messaoudi**
 
-| File | Job |
+## Documentation
+
+| Doc | What |
 |---|---|
-| `robot-firmware.ino` | `setup()` and `loop()` |
-| `config.h` | All pins and defaults |
-| `Robot` | The state machine: `WAIT_START`, `CRUISE`, `BACKUP`, `SCAN_LEFT`, `SCAN_RIGHT`, `TURN`, `U_TURN`, `STOPPED`, `TEST`. Also the radar sweep and the steering |
-| `Motors` | PWM, speed ramp, trim, direction and braking |
-| `Power` | Measures the 5 V line, limits the motor power, and remembers a drive through a restart |
-| `Sonar` | Distance readings and the median filter |
-| `Scanner` | The servo that turns the head |
-| `Console` | Serial commands and telemetry |
-| `Settings` | Settings that can be changed and saved |
-| `FloorLog` | Remembers the last 16 drives and floor tests in EEPROM |
-| `tools/serial.ps1` | Serial session that always ends by itself |
-| `tools/blocktest/` | The power test on a block |
+| [`docs/overview.md`](docs/overview.md) | Wiring with wire colours, power rules, build, every command and setting, the hardware checklist, the block test, troubleshooting |
+| [`docs/readme-facts.md`](docs/readme-facts.md) | The source of every number on this page, with the raw robot logs |
+| [`robot-firmware/config.h`](robot-firmware/config.h) | Every pin and default value |
 
-The code never uses `delay()`. The longest pause is one sonar ping with nothing in range, about 30 ms.
+## Layout
 
-## License
+```
+.
+├── robot-firmware/   # the Arduino sketch; every pin and setting is in config.h
+│   └── tools/        # serial.ps1 (a serial session that always ends), blocktest/ (power test on a block)
+├── docs/             # overview.md (the technical details), readme-facts.md (the sources)
+├── assets/readme/    # the images on this page
+└── LICENSE           # MIT
+```
 
-[MIT](LICENSE)
+License: [MIT](LICENSE).
