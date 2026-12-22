@@ -14,6 +14,7 @@ While the robot drives, its head sweeps like a radar: 50° to each side, in five
 | Floor, on battery: driving by itself | Working with the previous version (30° sweep) |
 | Current version: 50° sweep, no reverse, smoother steering | Checked in a simulated room only: 54 s without getting stuck, 13 light touches. **Not confirmed on the floor yet** |
 | Driving on after a restart or a sonar dropout, with less motor power when the 5 V line drops | Checked on the board with simulated weak batteries. **Not confirmed on the floor yet** |
+| Power test on a block, carbon AA batteries | Head alone: no restarts. Wheels alone: 2 restarts. Wheels and head together: 28. The batteries cannot supply the motors |
 
 The sonar cannot see what is right beside the wheels, so the robot can still brush a corner with its side.
 
@@ -185,7 +186,7 @@ Do these in order, and only go on when a step works. For steps 1 to 3 the robot 
 
 | What you see | Likely cause |
 |---|---|
-| The boot banner appears while the motors run, or `l` shows restarts | The Uno lost power for a moment. This is a power problem, not a code problem: use fresh alkaline batteries and check the GND and 5 V wires |
+| The boot banner appears while the motors run, or `l` shows restarts | The Uno lost power for a moment. This is a power problem, not a code problem: use fresh alkaline batteries and check the GND and 5 V wires. The power test on a block shows the cause |
 | Nothing happens on the floor | The Uno did not restart, for example because the battery was switched on before USB was unplugged. Switch everything off until the lights are dark, then switch the battery ON |
 | The wheels do not turn, but the head moves | Battery OFF or weak, ENA/ENB jumpers still on, or a loose ENA or ENB wire |
 | Only one wheel turns | Refit that side's wires at the L298N (ENA/IN1/IN2 or ENB/IN3/IN4) |
@@ -193,6 +194,30 @@ Do these in order, and only go on when a step works. For steps 1 to 3 the robot 
 | `Stuck: backing up` again and again | The wheels slip or the batteries are weak, or something is blocking the robot below or beside the sonar |
 
 The Uno measures its own 5 V line, accurate to about 10%.
+
+## Power test on a block
+
+If `l` shows restarts, this test shows what causes them. It runs the head and the wheels separately, and for each part it logs the restarts and the lowest 5 V reading. A restart does not end the test.
+
+1. USB in, battery OFF. Upload the test:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File robot-firmware\tools\blocktest\upload.ps1 -Port COM5
+   ```
+2. Send `a` to arm it.
+3. Unplug USB and put the robot on a block with both wheels in the air. Switch the battery ON and give the start signal by hand. The head looks left, right and ahead, and the test runs for about 2½ minutes:
+
+   | Part | Time | What moves |
+   |---|---|---|
+   | 1 | 10 s | Nothing |
+   | 2 | 30 s | The head sweeps |
+   | 3 | 30 s | Both wheels, steadily |
+   | 4 | 30 s | The wheels steer while the head sweeps, like driving |
+   | 5 | 20 s | The wheels start at full power, again and again |
+
+4. When the head shakes three times, it has finished. Battery OFF, USB in, send `r` for the results.
+5. Upload the robot program again.
+
+With good batteries, no part should show a restart.
 
 ## Code
 
@@ -208,6 +233,8 @@ The Uno measures its own 5 V line, accurate to about 10%.
 | `Console` | Serial commands and telemetry |
 | `Settings` | Settings that can be changed and saved |
 | `FloorLog` | Remembers the last 16 drives and floor tests in EEPROM |
+| `tools/serial.ps1` | Serial session that always ends by itself |
+| `tools/blocktest/` | The power test on a block |
 
 The code never uses `delay()`. The longest pause is one sonar ping with nothing in range, about 30 ms.
 
