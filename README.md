@@ -82,7 +82,7 @@ While it drives, **no wheel ever runs backwards**. To steer, the inner wheel slo
 | Both sides closer than 35 cm after backing up | turns around |
 
 ```mermaid
-flowchart LR
+flowchart TD
   W["WAIT_START<br/>motors off"] -->|"g or hand wave"| C["CRUISE<br/>head sweeps, robot curves"]
   C -->|"ahead under 30 cm"| T["TURN<br/>on one standing wheel"]
   T -->|"50 cm free, twice"| C
