@@ -48,6 +48,9 @@ Checked on **2026-12-22**, branch `main` at `22e683f`, with arduino-cli 1.6.0, `
 | C13 | Uno restart voltage | about 2.7 V | measured + datasheet | extended fuse read from this board: `0xFD` (probe sketch, 2026-12-21, not in the repo) = brown-out level 2.7 V typical in the ATmega328P datasheet |
 | C14 | Steering curve on a free road | outer wheel 190 → 210; inner wheel 190 → 100 at about 47 %, held at 100, then 0 from 70 %; never negative | code (computed) | `Robot::drive()` with `CRUISE_SPEED`, `TURN_SPEED`, `MIN_PWM` |
 | C15 | Speed control on D7 | D7 has no hardware PWM; Timer2 interrupts switch it in step with ENB on D3 (Timer2 at about 980 Hz) | code | `Motors.cpp`, `writeEnable()`, `TIMER2_OVF_vect`, `TIMER2_COMPA_vect` |
+| C16 | Keeps its side | changes the side it goes around something only if the other side has more than 15 cm more room | code | `Robot.cpp`, `SIDE_MARGIN_CM`, `chooseSide()` |
+| C17 | End of a tight turn | two readings in a row of at least 50 cm ahead | code | `Robot::updateTurn()`, `clearCount_`, `CLEAR_CM` |
+| C18 | Accuracy of the 5 V reading | about ±10 %: the internal reference is 1.0 to 1.2 V | datasheet | ATmega328P datasheet, internal bandgap reference; comment in `FloorLog.cpp` |
 | H1 | First version | slow down at 50 cm, stop at 25 cm, back up, look left and right standing still, turn on the spot with one wheel backwards | code | `git show c64dad3:README.md`; `c64dad3:robot-firmware/config.h` (`SLOW_CM` 50, `STOP_CM` 25); `c64dad3:robot-firmware/Robot.cpp` (`setSpeeds(-turnSpeed, turnSpeed)`) |
 
 ## Wiring and hardware
