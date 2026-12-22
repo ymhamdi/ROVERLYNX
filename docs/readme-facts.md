@@ -43,7 +43,7 @@ Checked on **2026-12-22**, branch `main` at `22e683f`, with arduino-cli 1.6.0, `
 | C8 | Power limit | below 4.0 V on the 5V line the motor limit drops; never below PWM 110; rises 1 step every 40 ms | code | `POWER_LOW_MV`, `POWER_MIN_PWM`, `POWER_RAISE_MS`; `Power.cpp` |
 | C9 | After a restart during a drive | rests 2 s, then drives on with 35 PWM less per restart, no hand wave | code | `RESTART_REST_MS`, `POWER_RESTART_STEP`; `Robot::begin()` |
 | C10 | Watchdog | restarts the Uno if the program hangs for 1 s | code | `Power.cpp`, `wdt_enable(WDTO_1S)` |
-| C11 | Drive log | last 16 drives or floor tests in EEPROM: time (10 s steps), restarts, sonar dropouts, lowest 5V | code | `FloorLog.cpp`, `ENTRY_COUNT` |
+| C11 | Drive log | last 16 drives or floor tests in EEPROM: time (10 s steps), restarts, sonar dropouts, lowest 5V; the time count survives restarts (since `e775595`) | code | `FloorLog.cpp`, `ENTRY_COUNT` |
 | C12 | Telemetry | 5 lines per second at 115200 baud | code | `TELEMETRY_MS` 200, `SERIAL_BAUD` |
 | C13 | Uno restart voltage | about 2.7 V | measured + datasheet | extended fuse read from this board: `0xFD` (probe sketch, 2026-12-21, not in the repo) = brown-out level 2.7 V typical in the ATmega328P datasheet |
 | C14 | Steering curve on a free road | outer wheel 190 → 210; inner wheel 190 → 100 at about 47 %, held at 100, then 0 from 70 %; never negative | code (computed) | `Robot::drive()` with `CRUISE_SPEED`, `TURN_SPEED`, `MIN_PWM` |
@@ -52,6 +52,7 @@ Checked on **2026-12-22**, branch `main` at `22e683f`, with arduino-cli 1.6.0, `
 | C17 | End of a tight turn | two readings in a row of at least 50 cm ahead | code | `Robot::updateTurn()`, `clearCount_`, `CLEAR_CM` |
 | C18 | Accuracy of the 5 V reading | about ±10 %: the internal reference is 1.0 to 1.2 V | datasheet | ATmega328P datasheet, internal bandgap reference; comment in `FloorLog.cpp` |
 | H1 | First version | slow down at 50 cm, stop at 25 cm, back up, look left and right standing still, turn on the spot with one wheel backwards | code | `git show c64dad3:README.md`; `c64dad3:robot-firmware/config.h` (`SLOW_CM` 50, `STOP_CM` 25); `c64dad3:robot-firmware/Robot.cpp` (`setSpeeds(-turnSpeed, turnSpeed)`) |
+| H2 | Before the power code (commit `f21cd9b`) | a restart or a silent sonar ended in `WAIT_START`, waiting for a new hand wave; no motor limit; no watchdog | code | `git show f21cd9b:robot-firmware/Robot.cpp` (`stopIfSilent()`, "a hand wave works again once the sonar does"); no `Power.cpp` in `git ls-tree f21cd9b` |
 
 ## Wiring and hardware
 
